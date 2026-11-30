@@ -34,7 +34,7 @@ const today = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d
 const addM = (m, k) => { let y = Number(m.slice(0, 4)), mo = Number(m.slice(5, 7)) + k; while (mo < 1) { mo += 12; y--; } while (mo > 12) { mo -= 12; y++; } return y + '-' + pad(mo); };
 const mLabel = (m) => m.slice(0, 4) + '年' + Number(m.slice(5, 7)) + '月';
 const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 保存できなくても動く */ } } };
-const nameOf = (k) => (k === 'h' ? NAMES.h : k === 'n' ? NAMES.n : '');
+const nameOf = (k) => (k === 'h' ? NAMES.h : k === 'n' ? NAMES.n : k === 'k' ? '共同' : '');
 const ini = (k) => (nameOf(k) || '?').slice(0, 1);
 const isNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 
@@ -49,7 +49,7 @@ function daysOf(m) {
 let F = null, fbApp = null, auth = null, db = null, user = null, me = null;
 let cur = today().slice(0, 7), entries = [], budgets = { ...DEFAULT_BUDGETS };
 let unsubs = [], entUnsub = null, started = false, initialLoad = true;
-let editing = null, confirmDel = false, filter = 'all';
+let filter = 'all';
 let toastTimer = null, toastFn = null;
 const sel = { cat: ls.get('kb-cat') || '食費' };
 if (!CATS.includes(sel.cat)) sel.cat = CATS.includes('食費') ? '食費' : CATS[0];
@@ -117,7 +117,19 @@ function onUser(u) {
         budgets = b.exists() ? cleanBudgets((b.data() || {}).v) : { ...DEFAULT_BUDGETS };
         renderBudgets(false); renderBuddy();
       }, () => {}));
+      unsubs.push(F.onSnapshot(F.doc(db, 'settings', 'fixed'), (b) => {
+        const v = b.exists() ? b.data() || {} : {};
+        const sd = typeof v.done === 'string' ? v.done : '';
+        fixedCfg = { rent: posInt(v.rent), done: sd > fixedCfg.done ? sd : fixedCfg.done }; // 古い通知で「済み」を戻さない
+        renderRent(false); renderList(); autoRent();
+      }, () => {}));
+      unsubs.push(F.onSnapshot(F.doc(db, 'settings', 'deposit'), (b) => {
+        const v = b.exists() ? b.data() || {} : {};
+        depPlans = (Array.isArray(v.plans) ? v.plans : []).filter((x) => x && /^\d{4}-\d{2}$/.test(x.from)).map((x) => ({ from: x.from, ...cleanDep(x) })).sort((p, q) => p.from.localeCompare(q.from));
+        renderBank(); renderDepForm(false);
+      }, () => {}));
     }
+    autoRent();
     screen('app'); render();
   }, dataError));
 }
@@ -135,10 +147,11 @@ function clean(d) {
   if (!Number.isFinite(amt) || amt <= 0) return null;
   const date = typeof x.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date) ? x.date : null;
   if (!date) return null;
-  const k = (v) => (v === 'h' || v === 'n' ? v : null);
+  const k = (v) => (v === 'h' || v === 'n' ? v : null), kk = (v) => (v === 'k' ? 'k' : k(v));
   const cat = ALIASES[x.cat] || x.cat;
   return { id: d.id, date, month: date.slice(0, 7), cat: CATS.includes(cat) ? cat : OTHER, amt,
-    memo: typeof x.memo === 'string' ? x.memo.slice(0, 60) : '', payer: k(x.payer), by: k(x.by), eb: k(x.eb), ts: Number(x.ts) || 0 };
+    memo: typeof x.memo === 'string' ? x.memo.slice(0, 60) : '', payer: kk(x.payer), by: kk(x.by), eb: k(x.eb), ts: Number(x.ts) || 0,
+    auto: x.auto === 'rent' ? 'rent' : undefined };
 }
 
 function sub() {
@@ -152,7 +165,7 @@ function sub() {
       s.docChanges().forEach((ch) => {
         if (ch.type !== 'added' || ch.doc.metadata.hasPendingWrites) return;
         const x = clean(ch.doc);
-        if (x && x.by && x.by !== me && Date.now() - x.ts < 120000) toast(nameOf(x.by) + 'が「' + x.cat + ' ' + yen(x.amt) + '」を記録しました');
+        if (x && x.by && x.by !== me && !x.auto && Date.now() - x.ts < 120000) toast(nameOf(x.by) + 'が「' + x.cat + ' ' + yen(x.amt) + '」を記録しました');
       });
     }
     initialLoad = false;
@@ -178,35 +191,70 @@ function renderAdd() {
 }
 
 function fixedSource() {
+  if (fixedCfg.rent > 0) return [];
   if (monthEntries(cur).some((x) => FIXED.includes(x.cat))) return [];
   return monthEntries(addM(cur, -1)).filter((x) => FIXED.includes(x.cat));
 }
 
+function rowHtml(x) {
+  const who = x.auto ? '自動で記録' : x.by ? nameOf(x.by) + 'が記入' : '記入者不明';
+  const edited = x.eb && x.eb !== x.by ? '・' + nameOf(x.eb) + 'が編集' : '';
+  return '<li><button class="row" data-id="' + esc(x.id) + '" aria-label="' + esc(who) + '"><span class="av r ' + (x.by || '') + '">' + esc(x.by ? ini(x.by) : '?') + '</span>' +
+    '<span class="mid"><span class="memo">' + esc(x.memo || x.cat) + '</span><small><i class="dot" style="background:' + colorOf(x.cat) + '"></i>' + esc(x.cat) + (x.payer ? '・' + esc(nameOf(x.payer)) + ' 支払い' : '') + '</small><small>' + esc(who + edited) + '</small></span>' +
+    '<span class="v r">' + yen(x.amt) + '</span></button></li>';
+}
+const dayLabel = (d) => Number(d.slice(5, 7)) + '月' + Number(d.slice(8)) + '日（' + WD[new Date(d + 'T00:00:00').getDay()] + '）';
+const calAmt = (v) => v >= 100000 ? (Math.round(v / 1000) / 10).toString().replace(/\.0$/, '') + '万' : v.toLocaleString('ja-JP');
+let lview = ls.get('kb-lview') === 'cal' ? 'cal' : 'list', calSel = null, calMonth = '';
+
+function calHtml(m) {
+  const y = Number(cur.slice(0, 4)), mo = Number(cur.slice(5, 7));
+  const first = new Date(y, mo - 1, 1).getDay(), dim = new Date(y, mo, 0).getDate(), pdim = new Date(y, mo - 1, 0).getDate();
+  const byDay = {}; m.forEach((x) => { byDay[x.date] = (byDay[x.date] || 0) + x.amt; });
+  const wdc = (w) => (w === 0 ? ' sun' : w === 6 ? ' sat' : '');
+  const cells = [];
+  for (let i = first - 1; i >= 0; i--) cells.push('<span class="cd out" aria-hidden="true"><span class="n">' + (pdim - i) + '</span></span>');
+  for (let d = 1; d <= dim; d++) {
+    const key = cur + '-' + pad(d), v = byDay[key] || 0, w = (first + d - 1) % 7;
+    cells.push('<button type="button" class="cd' + wdc(w) + (key === today() ? ' today' : '') + (v ? ' has' : '') + '" data-d="' + key + '" aria-pressed="' + (key === calSel) + '" aria-label="' + mo + '月' + d + '日 ' + (v ? yen(v) : '記録なし') + '">' +
+      '<span class="n">' + d + '</span><span class="a">' + (v ? calAmt(v) : '') + '</span></button>');
+  }
+  for (let d = 1; cells.length % 7; d++) cells.push('<span class="cd out" aria-hidden="true"><span class="n">' + d + '</span></span>');
+  let detail;
+  if (calSel) {
+    const rows = m.filter((x) => x.date === calSel).sort((p, q) => q.ts - p.ts);
+    detail = '<div class="day"><span>' + dayLabel(calSel) + '</span><span>' + yen(sumOf(rows)) + '</span></div>' +
+      (rows.length ? '<ul class="list">' + rows.map(rowHtml).join('') + '</ul>' : '<p class="cal-hint">この日の記録はありません</p>') +
+      '<button class="ghost addday" type="button" data-addday="' + calSel + '">この日の記録を追加</button>';
+  } else detail = '<p class="cal-hint">日付をタップすると、その日の明細が出ます</p>';
+  return '<div class="cal-wd" aria-hidden="true">' + WD.map((w, i) => '<span class="' + wdc(i).trim() + '">' + w + '</span>').join('') + '</div>' +
+    '<div class="cal" role="group" aria-label="' + esc(mLabel(cur)) + 'のカレンダー">' + cells.join('') + '</div>' + detail;
+}
+
 function renderList() {
+  document.querySelectorAll('#lview [data-lv]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lv === lview)));
   $('#filter').innerHTML = '<button type="button" class="all" data-f="all" aria-pressed="' + (filter === 'all') + '">ふたりとも</button>' +
     ['h', 'n'].map((k) => '<button type="button" data-f="' + k + '" aria-pressed="' + (filter === k) + '"><span class="av sm ' + k + ' r">' + esc(ini(k)) + '</span>' + esc(nameOf(k)) + '</button>').join('');
   const src = fixedSource();
   $('#fixedBox').innerHTML = src.length ? '<div class="banner"><span>先月の固定費（' + esc([...new Set(src.map((x) => x.cat))].join('・')) + '）を今月にコピーできます</span><button class="ghost" id="copyFixed" type="button">' + src.length + '件コピー</button></div>' : '';
   const m = monthEntries(cur).filter((x) => filter === 'all' || x.by === filter).sort((p, q) => q.date.localeCompare(p.date) || q.ts - p.ts);
+  if (lview === 'cal') {
+    if (calMonth !== cur) { calMonth = cur; calSel = today().slice(0, 7) === cur ? today() : null; }
+    $('#list').innerHTML = calHtml(m);
+    return;
+  }
   if (!m.length) {
     $('#list').innerHTML = '<p class="empty">' + esc(mLabel(cur)) + (filter === 'all' ? 'の記録はまだありません。<br>「記録」から追加すると、ふたりのスマホに同時に反映されます。' : 'に' + esc(nameOf(filter)) + 'が記入した記録はありません。') + '</p>';
     return;
   }
   const days = [...new Set(m.map((x) => x.date))];
   $('#list').innerHTML = days.map((d) => {
-    const rows = m.filter((x) => x.date === d), dt = new Date(d + 'T00:00:00');
-    return '<div class="day"><span>' + Number(d.slice(5, 7)) + '月' + Number(d.slice(8)) + '日（' + WD[dt.getDay()] + '）</span><span>' + yen(sumOf(rows)) + '</span></div><ul class="list">' +
-      rows.map((x) => {
-        const who = x.by ? nameOf(x.by) + 'が記入' : '記入者不明';
-        const edited = x.eb && x.eb !== x.by ? '・' + nameOf(x.eb) + 'が編集' : '';
-        return '<li><button class="row" data-id="' + esc(x.id) + '" aria-label="' + esc(who) + '"><span class="av r ' + (x.by || '') + '">' + esc(x.by ? ini(x.by) : '?') + '</span>' +
-          '<span class="mid"><span class="memo">' + esc(x.memo || x.cat) + '</span><small><i class="dot" style="background:' + colorOf(x.cat) + '"></i>' + esc(x.cat) + (x.payer ? '・' + esc(nameOf(x.payer)) + ' 支払い' : '') + '</small><small>' + esc(who + edited) + '</small></span>' +
-          '<span class="v r">' + yen(x.amt) + '</span></button></li>';
-      }).join('') + '</ul>';
+    const rows = m.filter((x) => x.date === d);
+    return '<div class="day"><span>' + dayLabel(d) + '</span><span>' + yen(sumOf(rows)) + '</span></div><ul class="list">' + rows.map(rowHtml).join('') + '</ul>';
   }).join('');
 }
 
-function pieSvg(parts, total) {
+function pieSvg(parts, total, sel) {
   const R = 96, r = 58, C = 100;
   const pt = (a, rad) => [C + rad * Math.sin(a), C - rad * Math.cos(a)];
   let a0 = 0;
@@ -220,12 +268,15 @@ function pieSvg(parts, total) {
       const [x0, y0] = pt(a0, R), [x1, y1] = pt(a1, R), [x2, y2] = pt(a1, r), [x3, y3] = pt(a0, r);
       d = `M${x0.toFixed(2)} ${y0.toFixed(2)}A${R} ${R} 0 ${big} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}L${x2.toFixed(2)} ${y2.toFixed(2)}A${r} ${r} 0 ${big} 0 ${x3.toFixed(2)} ${y3.toFixed(2)}Z`;
     }
+    const mid = (a0 + a1) / 2, on = c === sel;
+    const tr = on && parts.length > 1 ? ' transform="translate(' + (7 * Math.sin(mid)).toFixed(2) + ' ' + (-7 * Math.cos(mid)).toFixed(2) + ')"' : '';
     a0 = a1;
-    return '<path d="' + d + '" fill="' + colorOf(c) + '" fill-rule="evenodd" stroke="var(--bg)" stroke-width="1.5"><title>' + esc(c) + ' ' + yen(v) + '</title></path>';
+    return '<path d="' + d + '" data-pc="' + esc(c) + '"' + (on ? ' class="on"' : '') + tr + ' fill="' + colorOf(c) + '" fill-rule="evenodd" stroke="var(--bg)" stroke-width="1.5"><title>' + esc(c) + ' ' + yen(v) + '</title></path>';
   }).join('');
-  return '<svg viewBox="0 0 200 200" role="img" aria-label="項目の割合の円グラフ">' + paths + '</svg>';
+  return '<svg viewBox="-10 -10 220 220" role="img" aria-label="項目の割合の円グラフ">' + paths + '</svg>';
 }
 
+let pieSel = null;
 function renderSum() {
   const m = monthEntries(cur), T = sumOf(m), days = daysOf(cur);
   const rent = RENT ? sumOf(m.filter((x) => x.cat === RENT)) : 0;
@@ -244,12 +295,16 @@ function renderSum() {
     $('#pieList').innerHTML = '';
     return;
   }
-  $('#pie').innerHTML = '<div class="donut">' + pieSvg(parts, T) + '<div class="mid-label"><small>合計</small><b class="r">' + yen(T) + '</b></div></div>';
-  $('#pieList').innerHTML = parts.map(([c, v]) => '<li><i class="sw" style="background:' + colorOf(c) + '"></i><span class="nm">' + esc(c) + '</span><span class="v r">' + yen(v) + '</span><span class="p">' + (v / T * 100).toFixed(1) + '%</span></li>').join('');
+  if (pieSel && !parts.some((x) => x[0] === pieSel)) pieSel = null;
+  const sp = parts.find((x) => x[0] === pieSel);
+  $('#pie').innerHTML = '<div class="donut' + (sp ? ' sel' : '') + '">' + pieSvg(parts, T, pieSel) + '<div class="mid-label" aria-live="polite">' +
+    (sp ? '<small class="pc-name"><i class="sw" style="background:' + colorOf(sp[0]) + '"></i>' + esc(sp[0]) + '</small><b class="r">' + yen(sp[1]) + '</b><small>' + (sp[1] / T * 100).toFixed(1) + '%</small>'
+      : '<small>合計</small><b class="r">' + yen(T) + '</b><small class="tap">タップで項目別</small>') + '</div></div>';
+  $('#pieList').innerHTML = parts.map(([c, v]) => '<li role="button" tabindex="0" data-pc="' + esc(c) + '" aria-pressed="' + (c === pieSel) + '"><i class="sw" style="background:' + colorOf(c) + '"></i><span class="nm">' + esc(c) + '</span><span class="v r">' + yen(v) + '</span><span class="p">' + (v / T * 100).toFixed(1) + '%</span></li>').join('');
 }
 
 function renderSet() {
-  renderBudgets(false);
+  renderBudgets(false); renderRent(false); renderDepForm(false);
   $('#meSeg').innerHTML = ['h', 'n'].map((k) => '<button type="button" data-me="' + k + '" aria-pressed="' + (k === me) + '"><span class="av sm r ' + k + '">' + esc(ini(k)) + '</span>' + esc(nameOf(k)) + '</button>').join('');
   $('#acct').textContent = user && user.email ? user.email + ' でログイン中' : '';
   $('#expMonth').textContent = mLabel(cur) + 'の分';
@@ -257,7 +312,119 @@ function renderSet() {
 function renderPick() {
   $('#pickBtns').innerHTML = ['h', 'n'].map((k) => '<button type="button" data-me="' + k + '"><span class="av r ' + k + '">' + esc(ini(k)) + '</span><span class="r">' + esc(nameOf(k)) + '</span></button>').join('');
 }
-function render() { if (!me) return; renderHeader(); renderAdd(); renderList(); renderSum(); renderSet(); renderBuddy(); }
+function render() {
+  if (!me) return; renderHeader(); renderAdd(); renderList(); renderSum(); renderBank(); renderSet(); renderBuddy();
+  if (editId && !entries.some((x) => x.id === editId)) { closeEdit(); toast('開いていた記録は削除されました'); }
+}
+
+// ---------- 家賃の自動記録 ----------
+const posInt = (v) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 ? n : 0; };
+const digits = (v) => v.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\D/g, '').replace(/^0+/, '').slice(0, 8);
+const fmtIn = (n) => (n ? Number(n).toLocaleString('ja-JP') : '');
+let fixedCfg = { rent: 0, done: '' }, rentTried = '';
+function renderRent(force) {
+  const i = $('#rentAmt'); if (!force && document.activeElement === i) return;
+  i.value = fmtIn(fixedCfg.rent);
+  $('#rentNote').textContent = fixedCfg.rent ? '毎月1日の分として、' + yen(fixedCfg.rent) + 'を「共同」支払いで自動で記録します。' : '今は自動で記録していません。';
+}
+function autoRent() {
+  if (!db || !me || !RENT || !(fixedCfg.rent > 0)) return;
+  const tm = today().slice(0, 7);
+  if (fixedCfg.done >= tm || rentTried === tm) return;
+  rentTried = tm; // このアプリを開いているあいだは1回だけ
+  fixedCfg = { ...fixedCfg, done: tm };
+  F.setDoc(F.doc(db, 'entries', 'auto-rent-' + tm), { date: tm + '-01', month: tm, cat: RENT, amt: fixedCfg.rent, payer: 'k', by: 'k', memo: '家賃（自動）', auto: 'rent', ts: Date.now() }).catch(writeError);
+  F.setDoc(F.doc(db, 'settings', 'fixed'), { rent: fixedCfg.rent, done: tm }).catch(writeError);
+  toast(Number(tm.slice(5, 7)) + '月の家賃 ' + yen(fixedCfg.rent) + ' を自動で記録しました');
+}
+$('#rentAmt').addEventListener('input', (e) => { const d = digits(e.target.value); e.target.value = fmtIn(d); });
+$('#rentf').addEventListener('submit', (e) => {
+  e.preventDefault(); if (!db) return;
+  const v = posInt($('#rentAmt').value.replace(/\D/g, '')), tm = today().slice(0, 7);
+  let done = fixedCfg.done;
+  if (v && done < tm) {
+    const known = cur === tm || addM(cur, -1) === tm;
+    // 今月の家賃をもう記録してあれば、今月は入れずに来月から
+    if (!known || entries.some((x) => x.month === tm && x.cat === RENT)) done = tm;
+  }
+  fixedCfg = { rent: v, done };
+  F.setDoc(F.doc(db, 'settings', 'fixed'), fixedCfg).catch(writeError);
+  document.activeElement && document.activeElement.blur();
+  renderRent(true); renderList();
+  if (!v) { toast('家賃の自動記録を止めました'); return; }
+  if (done >= tm) toast('来月から毎月1日に、家賃 ' + yen(v) + ' を自動で記録します');
+  else autoRent();
+});
+
+// ---------- 口座：毎月の入金（設定）と、その月に貯まった額 ----------
+// 入金額は「この月から」の形で残すので、途中で金額を変えても前の月の計算は変わらない
+const DEP_ITEMS = [['rent', '家賃'], ['fixed', '固定費'], ['save', '貯金']];
+const cleanDep = (o) => { const r = {}; ['h', 'n'].forEach((k) => { r[k] = {}; DEP_ITEMS.forEach(([f]) => { r[k][f] = posInt(o && o[k] && o[k][f]); }); }); return r; };
+const depSum = (d, k) => (d ? (k ? DEP_ITEMS.reduce((s, [f]) => s + d[k][f], 0) : depSum(d, 'h') + depSum(d, 'n')) : 0);
+let depPlans = [], depDirty = false, depOpen = false;
+const planFor = (m) => { let r = null; depPlans.forEach((p) => { if (p.from <= m) r = p; }); return r; };
+
+function renderBank() {
+  if (!me) return;
+  const d = planFor(cur), mo = Number(cur.slice(5, 7));
+  const out = sumOf(monthEntries(cur)), inn = depSum(d), left = inn - out;
+  $('#balTitle').textContent = mo + '月の収支';
+  if (!inn) {
+    $('#bal').innerHTML = '<div class="bal-card"><div class="bal-main"><small>' + mo + '月に貯まった額</small><b class="r none">-</b></div>' +
+      '<div class="bal-rows"><div class="rowline"><span>入金</span><b>' + (depPlans.length ? 'この月はまだ設定前' : '未設定') + '</b></div><div class="rowline"><span>出金（記録した支出）</span><b>' + yen(out) + '</b></div></div>' +
+      (depPlans.length ? '' : '<button class="ghost wide" type="button" data-goset="dep">設定で毎月の入金を入れる</button>') + '</div>';
+    return;
+  }
+  const pct = Math.min(100, Math.round(out / inn * 100));
+  const cell = (v) => '<span class="num">' + (v ? v.toLocaleString('ja-JP') : '-') + '</span>';
+  $('#bal').innerHTML = '<div class="bal-card"><div class="bal-main"><small>' + mo + '月に貯まった額</small><b class="r ' + (left >= 0 ? 'plus' : 'minus') + '">' + (left < 0 ? '−' : '') + yen(Math.abs(left)) + '</b>' +
+    (left < 0 ? '<small class="warn">入金より ' + yen(-left) + ' 多く使っています</small>' : '') + '</div>' +
+    '<div class="bal-bar" role="img" aria-label="入金のうち ' + pct + '% を使いました"><i style="width:' + pct + '%"></i></div>' +
+    '<div class="bal-rows"><details class="dep-d" id="depD"' + (depOpen ? ' open' : '') + '><summary><span>入金</span><b>' + yen(inn) + '</b><i class="chev" aria-hidden="true"></i></summary>' +
+    '<div class="dep-tb"><span></span><span class="th">' + esc(nameOf('h')) + '</span><span class="th">' + esc(nameOf('n')) + '</span>' +
+    DEP_ITEMS.map(([f, l]) => '<span>' + l + '</span>' + cell(d.h[f]) + cell(d.n[f])).join('') +
+    '<span class="dtot">小計</span><span class="num dtot">' + depSum(d, 'h').toLocaleString('ja-JP') + '</span><span class="num dtot">' + depSum(d, 'n').toLocaleString('ja-JP') + '</span></div></details>' +
+    '<div class="rowline"><span>出金（記録した支出）</span><b>−' + yen(out) + '</b></div></div></div>';
+  $('#depD').addEventListener('toggle', (e) => { depOpen = e.currentTarget.open; });
+}
+$('#bal').addEventListener('click', (e) => {
+  if (!e.target.closest('[data-goset]')) return;
+  show('set'); const t = $('#depSet'); if (t) t.scrollIntoView({ block: 'start' });
+});
+
+// 設定の「毎月の入金」
+function readDepForm() {
+  const r = { h: {}, n: {} };
+  document.querySelectorAll('#dep input[data-k]').forEach((i) => { r[i.dataset.k][i.dataset.f] = posInt(i.value.replace(/\D/g, '')); });
+  return r;
+}
+function renderDepTotals() {
+  const d = readDepForm();
+  ['h', 'n'].forEach((k) => { $('#depSub-' + k).textContent = yen(depSum(d, k)); });
+  $('#depTot').innerHTML = '<span>毎月の入金の合計</span><b class="r">' + yen(depSum(d)) + '</b>';
+}
+function renderDepForm(force) {
+  if (!force && (depDirty || $('#dep').contains(document.activeElement))) { renderDepTotals(); return; }
+  depDirty = false;
+  const tm = today().slice(0, 7), v = planFor(tm) || depPlans[depPlans.length - 1] || cleanDep({});
+  $('#dep').innerHTML = '<span></span>' + ['h', 'n'].map((k) => '<span class="dh"><span class="av sm r ' + k + '">' + esc(ini(k)) + '</span>' + esc(nameOf(k)) + '</span>').join('') +
+    DEP_ITEMS.map(([f, l]) => '<span class="dl">' + l + '</span>' + ['h', 'n'].map((k) => '<label class="din"><input inputmode="numeric" data-k="' + k + '" data-f="' + f + '" value="' + fmtIn(v[k][f]) + '" placeholder="0" aria-label="' + esc(nameOf(k)) + 'の' + l + '"><span>円</span></label>').join('')).join('') +
+    '<span class="dl">小計</span>' + ['h', 'n'].map((k) => '<b class="dsub r" id="depSub-' + k + '"></b>').join('');
+  const first = depPlans[0];
+  $('#depNote').textContent = first ? Number(first.from.slice(0, 4)) + '年' + Number(first.from.slice(5, 7)) + '月から、この金額で毎月計算しています。金額を変えて保存すると、その月から新しい金額になり、前の月の計算は変わりません。' : '一度入れておけば、毎月この金額で計算します。';
+  renderDepTotals();
+}
+$('#dep').addEventListener('input', (e) => { const i = e.target.closest('input[data-k]'); if (!i) return; i.value = fmtIn(digits(i.value)); depDirty = true; renderDepTotals(); });
+$('#depf').addEventListener('submit', (e) => {
+  e.preventDefault(); if (!db) return;
+  const tm = today().slice(0, 7), d = readDepForm();
+  depPlans = depPlans.filter((p) => p.from !== tm).concat([{ from: tm, ...d }]).sort((p, q) => p.from.localeCompare(q.from));
+  depDirty = false;
+  F.setDoc(F.doc(db, 'settings', 'deposit'), { plans: depPlans, eb: me, ets: Date.now() }).catch(writeError);
+  document.activeElement && document.activeElement.blur();
+  renderDepForm(true); renderBank();
+  toast('毎月の入金を保存しました（' + Number(tm.slice(5, 7)) + '月から）');
+});
 
 // ---------- 月の目安 ----------
 function renderBudgets(force) {
@@ -367,6 +534,7 @@ function renderBuddy() {
 }
 function reopened() {
   const away = hiddenAt ? Date.now() - hiddenAt : 0; hiddenAt = 0;
+  autoRent();
   if (away < AWAY_MS) return;
   picked = {}; shownKey = ''; buddyShown = false; renderBuddy();
 }
@@ -376,7 +544,7 @@ document.addEventListener('pause', wentAway); document.addEventListener('resume'
 
 // ---------- 操作 ----------
 function show(v) {
-  ['add', 'list', 'sum', 'set'].forEach((k) => { $('#v-' + k).hidden = k !== v; });
+  ['add', 'list', 'sum', 'bank', 'set'].forEach((k) => { $('#v-' + k).hidden = k !== v; });
   document.querySelectorAll('nav button').forEach((b) => { if (b.dataset.v === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   $('#main').scrollTop = 0;
 }
@@ -427,28 +595,79 @@ amt.addEventListener('input', () => {
 $('#cats').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (!b) return; sel.cat = b.dataset.cat; renderAdd(); });
 $('#date').value = today();
 
-function startEdit(id) {
-  const x = entries.find((e) => e.id === id); if (!x) return;
-  editing = id; confirmDel = false; sel.cat = x.cat;
-  setAmt(x.amt); $('#date').value = x.date; $('#memo').value = x.memo;
-  $('#editTitle').textContent = (x.by ? nameOf(x.by) + 'が記入した' : '') + '記録を編集中';
-  $('#editbar').hidden = false; $('#del').textContent = '削除';
-  document.querySelectorAll('#pay2 .pay').forEach((b) => b.classList.toggle('cur', b.dataset.pay === x.payer));
-  renderAdd(); show('add');
-}
-function endEdit() {
-  editing = null; confirmDel = false; amt.value = ''; $('#memo').value = ''; $('#date').value = today();
-  $('#editbar').hidden = true; document.querySelectorAll('#pay2 .pay').forEach((b) => b.classList.remove('cur')); renderAdd();
-}
-$('#list').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) startEdit(b.dataset.id); });
+$('#list').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) openEdit(b.dataset.id, b); });
 $('#filter').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (!b) return; filter = b.dataset.f; renderList(); });
-$('#cancelEdit').addEventListener('click', endEdit);
-$('#del').addEventListener('click', () => {
-  if (!editing || !db) return;
-  if (!confirmDel) { confirmDel = true; $('#del').textContent = '本当に削除'; return; }
-  const id = editing, old = entries.find((x) => x.id === id);
+$('#lview').addEventListener('click', (e) => { const b = e.target.closest('[data-lv]'); if (!b || b.dataset.lv === lview) return; lview = b.dataset.lv; ls.set('kb-lview', lview); renderList(); });
+$('#list').addEventListener('click', (e) => {
+  const d = e.target.closest('[data-d]');
+  if (d) { calSel = d.dataset.d === calSel ? null : d.dataset.d; renderList(); return; }
+  const a = e.target.closest('[data-addday]');
+  if (a) { $('#date').value = a.dataset.addday; show('add'); toast(dayLabel(a.dataset.addday) + 'の記録を入力できます'); }
+});
+const pickPie = (c) => { pieSel = c && c !== pieSel ? c : null; renderSum(); };
+$('#pie').addEventListener('click', (e) => { const p = e.target.closest('[data-pc]'); pickPie(p ? p.dataset.pc : null); });
+$('#pieList').addEventListener('click', (e) => { const p = e.target.closest('[data-pc]'); if (p) pickPie(p.dataset.pc); });
+$('#pieList').addEventListener('keydown', (e) => { const p = e.target.closest('[data-pc]'); if (p && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickPie(p.dataset.pc); } });
+
+// ---------- 記録の編集（明細からひらくシート） ----------
+let editId = null, eCat = '', ePayer = 'h', eArmed = false, eFrom = null;
+const eAmt = $('#eAmt');
+const setEAmt = (v) => { eAmt.value = v ? Number(v).toLocaleString('ja-JP') : ''; };
+eAmt.addEventListener('input', () => {
+  const d = eAmt.value.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\D/g, '').replace(/^0+/, '').slice(0, 9);
+  setEAmt(d);
+});
+function renderEdit() {
+  const cats = CATS.includes(eCat) ? CATS : CATS.concat([eCat]);
+  $('#eCats').innerHTML = cats.map((c) => '<button type="button" class="chip" data-cat="' + esc(c) + '" aria-pressed="' + (c === eCat) + '">' + esc(c) + '</button>').join('');
+  document.querySelectorAll('#ePay [data-p]').forEach((b) => { b.textContent = nameOf(b.dataset.p); b.setAttribute('aria-checked', String(b.dataset.p === ePayer)); });
+  const d = $('#eDel'); d.classList.toggle('armed', eArmed); d.textContent = eArmed ? '本当に削除する' : 'この記録を削除';
+}
+function openEdit(id, from) {
+  const x = entries.find((e) => e.id === id); if (!x || !db) return;
+  editId = id; eCat = x.cat; ePayer = x.payer || x.by || me || 'h'; eArmed = false; eFrom = from || null;
+  setEAmt(x.amt); $('#eDate').value = x.date; $('#eMemo').value = x.memo || '';
+  $('#eWho').textContent = (x.auto ? '毎月の家賃として自動で記録' : x.by ? nameOf(x.by) + 'が記入' : '') + (x.eb && x.eb !== x.by ? '・' + nameOf(x.eb) + 'が編集' : '');
+  renderEdit();
+  $('#ebk').hidden = false; $('#esheet').scrollTop = 0; $('#esheet').focus({ preventScroll: true });
+  try { history.pushState({ kbSheet: 1 }, ''); } catch (_) { /* 戻るボタンで閉じられないだけ */ }
+}
+function closeEdit(fromBack) {
+  if ($('#ebk').hidden) return;
+  $('#ebk').hidden = true; editId = null; eArmed = false;
+  if (document.activeElement && $('#ebk').contains(document.activeElement)) document.activeElement.blur();
+  if (eFrom && document.body.contains(eFrom)) eFrom.focus({ preventScroll: true });
+  if (!fromBack && history.state && history.state.kbSheet) history.back();
+}
+window.addEventListener('popstate', () => closeEdit(true)); // Androidの「戻る」で閉じる
+$('#eClose').addEventListener('click', () => closeEdit());
+$('#eCancel').addEventListener('click', () => closeEdit());
+$('#ebk').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeEdit(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#ebk').hidden) closeEdit(); });
+$('#eCats').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (!b) return; eCat = b.dataset.cat; eArmed = false; renderEdit(); });
+$('#ePay').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (!b) return; ePayer = b.dataset.p; eArmed = false; renderEdit(); });
+$('#ef').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!editId || !db || !me) return;
+  const v = parseInt(eAmt.value.replace(/\D/g, ''), 10);
+  if (!v) { toast('金額を入れてください'); eAmt.focus(); return; }
+  const old = entries.find((x) => x.id === editId);
+  if (!old) { closeEdit(); toast('この記録はもうありません'); return; }
+  const date = /^\d{4}-\d{2}-\d{2}$/.test($('#eDate').value) ? $('#eDate').value : old.date;
+  const data = { date, month: date.slice(0, 7), cat: eCat, amt: v, payer: ePayer, memo: $('#eMemo').value.trim().slice(0, 60), by: old.by || me, ts: old.ts || Date.now(), eb: me, ets: Date.now() };
+  if (old.auto) data.auto = old.auto;
+  const changed = ['date', 'cat', 'amt', 'payer', 'memo'].some((k) => (old[k] || '') !== data[k]);
+  const moved = data.month !== old.month;
+  if (changed) F.setDoc(F.doc(db, 'entries', editId), data).catch(writeError);
+  closeEdit();
+  toast(!changed ? '変更はありませんでした' : moved ? '保存しました（' + Number(date.slice(5, 7)) + '月に移動）' : '保存しました');
+});
+$('#eDel').addEventListener('click', () => {
+  if (!editId || !db) return;
+  if (!eArmed) { eArmed = true; renderEdit(); return; }
+  const id = editId, old = entries.find((x) => x.id === id);
   F.deleteDoc(F.doc(db, 'entries', id)).catch(writeError);
-  endEdit(); show('list');
+  closeEdit();
   toast('削除しました', old ? ['元に戻す', () => {
     const { id: _id, ...rest } = old; const data = { ...rest };
     Object.keys(data).forEach((k) => { if (data[k] === null || data[k] === undefined) delete data[k]; });
@@ -468,17 +687,10 @@ $('#f').addEventListener('submit', (e) => {
   if (!v) { toast('金額を入れてください'); amt.focus(); return; }
   const date = /^\d{4}-\d{2}-\d{2}$/.test($('#date').value) ? $('#date').value : today();
   const base = { date, month: date.slice(0, 7), cat: sel.cat, amt: v, payer, memo: $('#memo').value.trim().slice(0, 60) };
-  if (editing) {
-    const old = entries.find((x) => x.id === editing) || {};
-    const data = { ...base, by: old.by || me, ts: old.ts || Date.now(), eb: me, ets: Date.now() };
-    F.setDoc(F.doc(db, 'entries', editing), data).catch(writeError);
-    endEdit(); toast(nameOf(payer) + ' 支払いで更新しました');
-  } else {
-    const ref = F.doc(F.collection(db, 'entries'));
-    F.setDoc(ref, { ...base, by: me, ts: Date.now() }).catch(writeError);
-    amt.value = ''; $('#memo').value = ''; $('#date').value = today();
-    toast(nameOf(payer) + ' 支払いで ' + yen(v) + ' を記録しました', ['取り消す', () => { F.deleteDoc(ref).catch(writeError); toast('取り消しました'); }]);
-  }
+  const ref = F.doc(F.collection(db, 'entries'));
+  F.setDoc(ref, { ...base, by: me, ts: Date.now() }).catch(writeError);
+  amt.value = ''; $('#memo').value = ''; $('#date').value = today();
+  toast(nameOf(payer) + ' 支払いで ' + yen(v) + ' を記録しました', ['取り消す', () => { F.deleteDoc(ref).catch(writeError); toast('取り消しました'); }]);
   ls.set('kb-cat', sel.cat);
   if (base.month !== cur) { cur = base.month; sub(); }
   render();
