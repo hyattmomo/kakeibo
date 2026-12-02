@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>桃nuts +</title>
+<title>桃nuts+</title>
 <meta name="theme-color" content="#f07d90">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -11,7 +11,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="桃nuts +">
+<meta name="apple-mobile-web-app-title" content="桃nuts+">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@800&family=Noto+Sans+JP:wght@400;600;700&display=swap" rel="stylesheet">
@@ -42,7 +42,9 @@ header{background:var(--head);color:var(--onAccent);padding:calc(10px + var(--sa
 h1{font-size:18px;margin:0;line-height:1.2;flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mon{display:flex;align-items:center;gap:4px;flex:none}
 .mon button{width:40px;height:44px;border:0;border-radius:22px;background:rgba(255,255,255,.22);color:var(--onAccent);font-size:20px;line-height:1}
-.mon span{font-size:16px;min-width:5.4em;text-align:center;white-space:nowrap}
+.mon .mlab{width:auto;min-width:5.4em;padding:0 4px;background:none;border-radius:12px;font:inherit;font-size:16px;text-align:center;white-space:nowrap;color:var(--onAccent)}
+.mon .mlab::after{content:"";display:inline-block;width:6px;height:6px;margin:0 0 3px 6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);opacity:.8}
+.tot.long{font-size:clamp(30px,9vw,40px)}
 .tot{margin-top:8px;font-size:clamp(38px,12vw,52px);line-height:1.05;letter-spacing:-.02em;white-space:nowrap}
 .split{font-size:14px;opacity:.95;margin-top:4px}
 .note{max-width:560px;margin:0 auto;padding:10px 16px 0;font-size:14px;color:var(--danger);width:100%}
@@ -193,6 +195,59 @@ a{color:var(--accentText)}
 .rentf .primary{margin-top:0;width:auto;padding:0 20px;height:46px}
 .rentrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;font-size:14px}
 .rentrow input{font:16px "Noto Sans JP",sans-serif;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:10px;height:46px;padding:0 8px;width:100%;text-align:right}
+.hbody{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;column-gap:8px}
+.tot .bl{display:inline-block;width:0;height:0;vertical-align:baseline}
+.hbody .split{grid-column:1/-1}
+.prem{display:inline-flex;align-items:center;gap:4px;padding:4px 11px 4px 9px;border:1px solid rgba(255,255,255,.65);border-radius:999px;background:linear-gradient(135deg,#fdf2c9,#ecc96a 55%,#f8e5a8);color:#6a4507;font-size:11px;font-weight:700;letter-spacing:.04em;white-space:nowrap;box-shadow:0 1px 3px rgba(110,60,0,.18)}
+.prem svg{width:13px;height:11px;fill:currentColor}
+.vbox,.vitem{border:1.5px solid var(--line);border-radius:14px;background:var(--card)}
+.vbox>summary,.vitem>summary{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 14px;cursor:pointer;list-style:none}
+.vbox>summary::-webkit-details-marker,.vitem>summary::-webkit-details-marker{display:none}
+.vbox>summary span{flex:1;font-weight:600}
+.vbox[open]>summary{border-bottom:1px solid var(--line)}
+.vacc{display:grid;gap:8px;padding:10px}
+.vitem{border-width:1px}
+.vitem>summary{min-height:44px}
+.vitem>summary b{flex:1;font-size:15px}
+.vitem>summary span{font-size:13px;color:var(--mute)}
+.vitem ul{margin:0;padding:0 14px 10px 2.2em;font-size:14px;line-height:1.6}
+.vbox[open]>summary .chev,.vitem[open]>summary .chev{transform:rotate(225deg);margin-top:4px}
+.ynav{display:flex;align-items:center;justify-content:center;gap:14px;margin:2px 0 12px}
+.ynav button{width:44px;height:44px;border:1.5px solid var(--line);border-radius:22px;background:var(--card);color:var(--ink);font-size:20px}
+.ynav span{font-size:18px;font-weight:700;min-width:5em;text-align:center}
+.mgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.mcell{display:grid;justify-items:center;gap:1px;min-height:58px;padding:8px 2px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink)}
+.mcell b{font-size:16px}
+.mcell small{font-size:11px;color:var(--mute);min-height:1.2em}
+.mcell.fut{opacity:.55}
+.mcell.now{border-color:var(--accent)}
+.mcell[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--onAccent)}
+.mcell[aria-pressed=true] small{color:var(--onAccent)}
+.trchart{margin-top:8px}
+.trchart svg{width:100%;height:auto;display:block;overflow:visible}
+.trchart .gl{stroke:var(--line);stroke-width:1}
+.trchart .yl{font-size:10px;fill:var(--mute);text-anchor:end}
+.trchart .xl{font-size:11px;fill:var(--mute);text-anchor:middle}
+.trchart .bo{fill:var(--accent)}
+.trchart .br{fill:#f7c3cc}
+.trchart .bar{cursor:pointer;transition:opacity .2s}
+.trchart .bar.dim{opacity:.35}
+.trchart .bar.nowm .bo{fill:#f5a3b1}
+.trchart .bar.nowm .xl{font-weight:700;fill:var(--accentText)}
+.trleg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--mute);margin-top:4px}
+.trleg span{display:inline-flex;align-items:center;gap:5px}
+.trleg i{width:10px;height:10px;border-radius:3px;display:block}
+.trleg .lo{background:var(--accent)}.trleg .lr{background:#f7c3cc}
+.mu{color:var(--mute);font-size:14px}
+.trp{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:10px 12px;border-radius:14px;background:var(--tint)}
+.trp div{display:grid;gap:2px;font-size:13px}
+.trp b{font-size:15px}
+.mlist{list-style:none;margin:0;padding:0}
+.mlist li button{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 10px;width:100%;min-height:56px;padding:8px 2px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);text-align:left}
+.mlist .mn{font-weight:600;font-size:15px;display:flex;align-items:center;gap:6px}
+.mlist .mn small{font-size:11px;color:var(--accentText);border:1px solid var(--accent);border-radius:999px;padding:0 6px}
+.mlist .mv{font-size:16px;font-weight:700;text-align:right}
+.mlist .md{grid-column:1/-1;font-size:12px;color:var(--mute)}
 .exp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .exp .ghost{min-height:48px}
 .exp .ghost:disabled{opacity:.5}
@@ -201,11 +256,21 @@ a{color:var(--accentText)}
 .pick .av{width:56px;height:56px;border-radius:28px;font-size:24px}
 .loginbox{width:100%;max-width:380px;display:grid;gap:14px;margin-top:20px}
 .err{color:var(--danger);font-size:14px;min-height:1.4em;margin:0}
-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line);background:var(--bg);padding:0 env(safe-area-inset-right,0px) var(--sab) env(safe-area-inset-left,0px)}
-nav button{height:60px;border:0;background:none;color:var(--mute);font-size:13px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+nav{position:relative;z-index:5;background:var(--bg);padding:6px max(12px,env(safe-area-inset-right,0px)) calc(8px + var(--sab)) max(12px,env(safe-area-inset-left,0px))}
+.nbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;height:64px;border-radius:28px;background:#fdf3f5;border:1px solid var(--line);box-shadow:0 6px 20px rgba(59,31,43,.10)}
+nav button{height:62px;border:0;background:none;color:var(--mute);font-size:11.5px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0}
+nav .ni{display:grid;place-items:center;width:46px;height:32px;border-radius:16px;transition:background .2s}
 nav button[aria-current=page]{color:var(--accentText)}
-nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.toast{position:fixed;left:50%;bottom:calc(74px + var(--sab));transform:translate(-50%,0);background:var(--ink);color:var(--bg);border-radius:14px;padding:6px 8px 6px 16px;display:flex;gap:8px;align-items:center;width:max-content;max-width:calc(100% - 32px);z-index:9;font-size:15px;transition:transform .25s ease,opacity .25s ease}
+nav button[aria-current=page] .ni{background:#fbd9e0}
+nav svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav .nfab{height:62px;overflow:visible}
+nav .fab{display:grid;place-items:center;width:60px;height:60px;margin-top:-22px;border-radius:50%;color:#fff;background:linear-gradient(145deg,#f598a7,#ec6c82);box-shadow:0 8px 18px rgba(236,108,130,.42),0 0 0 5px var(--bg);transition:transform .15s}
+nav .fab svg{width:28px;height:28px;stroke-width:2.6}
+nav .nfab:active .fab{transform:scale(.94)}
+nav .nfab[aria-current=page] .fab{background:linear-gradient(145deg,#f28a9b,#e45a72)}
+nav .nfab:focus-visible{outline:none}
+nav .nfab:focus-visible .fab{outline:3px solid var(--h);outline-offset:3px}
+.toast{position:fixed;left:50%;bottom:calc(92px + var(--sab));transform:translate(-50%,0);background:var(--ink);color:var(--bg);border-radius:14px;padding:6px 8px 6px 16px;display:flex;gap:8px;align-items:center;width:max-content;max-width:calc(100% - 32px);z-index:9;font-size:15px;transition:transform .25s ease,opacity .25s ease}
 .toast.off{opacity:0;transform:translate(-50%,16px);pointer-events:none}
 .toast button{border:0;background:none;color:var(--bg);font-weight:700;text-decoration:underline;min-height:44px;padding:0 8px;white-space:nowrap}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
@@ -242,7 +307,7 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stro
 
 <div id="login" class="screen center" hidden>
   <div class="logo"></div>
-  <h2 class="r" style="margin:0">桃nuts +</h2>
+  <h2 class="r" style="margin:0">桃nuts+</h2>
   <form class="loginbox" id="lf" autocomplete="on">
     <label class="f">メールアドレス<input class="t" id="email" type="email" autocomplete="username" inputmode="email" required></label>
     <label class="f">パスワード<input class="t" id="pw" type="password" autocomplete="current-password" required></label>
@@ -262,11 +327,14 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stro
   <header>
     <div class="hin">
       <div class="top">
-        <h1 class="r">桃nuts +</h1>
-        <div class="mon r"><button id="prev" aria-label="前の月">‹</button><span id="mlab"></span><button id="next" aria-label="次の月">›</button></div>
+        <h1 class="r">桃nuts+</h1>
+        <div class="mon r"><button id="prev" aria-label="前の月">‹</button><button id="mlab" class="mlab" type="button" aria-haspopup="dialog" aria-label="月をえらぶ"></button><button id="next" aria-label="次の月">›</button></div>
       </div>
-      <div class="tot r" id="tot">¥0</div>
-      <div class="split" id="split"></div>
+      <div class="hbody">
+        <div class="tot r" id="tot">¥0</div>
+        <button class="prem" id="prem" type="button"><svg viewBox="0 0 24 20" aria-hidden="true"><path d="M3 13.5 4.6 4.8l4.6 4.3L12 2.5l2.8 6.6 4.6-4.3 1.6 8.7zM3 15h18v3H3z"/></svg>プレミアムプラン</button>
+        <div class="split" id="split"></div>
+      </div>
     </div>
   </header>
   <div class="note" id="note" role="status"></div>
@@ -313,12 +381,32 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stro
       <div id="list"></div>
     </section>
     <section class="pane" id="v-sum" hidden>
-      <h2 class="r">平均</h2>
-      <div class="avg" id="avg"></div>
-      <p class="fine" id="avgNote"></p>
-      <h2 class="r">項目の割合</h2>
-      <div id="pie"></div>
-      <ul class="pielist" id="pieList"></ul>
+      <div class="lview" id="sview" role="group" aria-label="表示">
+        <button type="button" data-sv="month" aria-pressed="true">この月</button>
+        <button type="button" data-sv="trend" aria-pressed="false">月ごと</button>
+      </div>
+      <div id="sumMonth">
+        <h2 class="r" style="margin-top:4px">平均</h2>
+        <div class="avg" id="avg"></div>
+        <p class="fine" id="avgNote"></p>
+        <h2 class="r">項目の割合</h2>
+        <div id="pie"></div>
+        <ul class="pielist" id="pieList"></ul>
+      </div>
+      <div id="sumTrend" hidden>
+        <h2 class="r" style="margin-top:4px" id="trTitle">月ごと</h2>
+        <p class="fine" id="trState" hidden></p>
+        <div id="trBody">
+          <div class="avg" id="trAvg"></div>
+          <p class="fine" id="trNote"></p>
+          <div class="trchart" id="trChart"></div>
+          <div id="trPick"></div>
+          <h2 class="r">項目ごとの月平均</h2>
+          <ul class="pielist" id="trCats"></ul>
+          <h2 class="r">月ごとの合計</h2>
+          <ul class="mlist" id="trList"></ul>
+        </div>
+      </div>
     </section>
     <section class="pane" id="v-bank" hidden>
       <h2 class="r" id="balTitle">収支</h2>
@@ -326,13 +414,9 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stro
       <p class="fine">貯まった額は「毎月の入金 − その月に記録した支出の合計」です。記録した支出は、すべて共同口座から出たものとして計算しています。「入金」を押すと内訳が出ます。入金額は設定の「毎月の入金」で変えられます。</p>
     </section>
     <section class="pane" id="v-set" hidden>
-      <h2 class="r">家賃の自動記録</h2>
-      <p class="fine" style="margin-top:0">金額を入れると、毎月1日の分として「共同」支払いで自動で明細に入ります。空欄にして保存すると止まります。</p>
-      <form id="rentf" class="rentf" autocomplete="off">
-        <label class="rentrow"><span>毎月の家賃</span><input id="rentAmt" inputmode="numeric" placeholder="なし" aria-label="毎月の家賃"><span>円</span></label>
-        <button class="primary r" type="submit">保存</button>
-      </form>
-      <p class="fine" id="rentNote"></p>
+      <h2 class="r">月の目安</h2>
+      <p class="fine" style="margin-top:0">キャラクターのアドバイスに使います。空欄の項目は目安なしになります。ふたりで共有されます。</p>
+      <form id="bf" autocomplete="off"><div class="budgets" id="budgets"></div><button class="primary r" id="bsave" type="submit">目安を保存</button></form>
       <h2 class="r" id="depSet">毎月の入金</h2>
       <p class="fine" style="margin-top:0">共同口座に毎月入れる金額です。ふたりで共有され、「口座」の貯まった額の計算に使います。</p>
       <form id="depf" autocomplete="off">
@@ -341,9 +425,13 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stro
         <button class="primary r" type="submit">入金額を保存</button>
       </form>
       <p class="fine" id="depNote"></p>
-      <h2 class="r">月の目安</h2>
-      <p class="fine" style="margin-top:0">キャラクターのアドバイスに使います。空欄の項目は目安なしになります。ふたりで共有されます。</p>
-      <form id="bf" autocomplete="off"><div class="budgets" id="budgets"></div><button class="primary r" id="bsave" type="submit">目安を保存</button></form>
+      <h2 class="r">家賃の自動記録</h2>
+      <p class="fine" style="margin-top:0">金額を入れると、毎月1日の分として「共同」支払いで自動で明細に入ります。空欄にして保存すると止まります。</p>
+      <form id="rentf" class="rentf" autocomplete="off">
+        <label class="rentrow"><span>毎月の家賃</span><input id="rentAmt" inputmode="numeric" placeholder="なし" aria-label="毎月の家賃"><span>円</span></label>
+        <button class="primary r" type="submit">保存</button>
+      </form>
+      <p class="fine" id="rentNote"></p>
       <h2 class="r">Excelに書き出す</h2>
       <div class="exp"><button class="ghost" id="expMonth" type="button">今月の分</button><button class="ghost" id="expAll" type="button">全期間</button></div>
       <p class="fine">「明細」「月別集計」の2つのシートに分かれたExcelファイル（.xlsx）を作ります。金額の書式や列の幅も整えてあるので、開いてすぐ読めます。保存先や送り先は、このあと出る画面で選びます。</p>
@@ -355,14 +443,18 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stro
       <p class="fine">このアプリはreCAPTCHAで保護されています。Googleの<a href="https://policies.google.com/privacy">プライバシーポリシー</a>と<a href="https://policies.google.com/terms">利用規約</a>が適用されます。</p>
       <h2 class="r">ログイン</h2>
       <div class="banner"><span id="acct" class="memo"></span><button class="ghost" id="logout" type="button">ログアウト</button></div>
+      <h2 class="r">バージョン履歴</h2>
+      <div id="vers"></div>
     </section>
   </main>
   <nav aria-label="画面">
-    <button data-v="add" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>記録</button>
-    <button data-v="list"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".6"/><circle cx="4" cy="12" r=".6"/><circle cx="4" cy="18" r=".6"/></svg>明細</button>
-    <button data-v="sum"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>集計</button>
-    <button data-v="bank"><svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6M5 10v8M9.7 10v8M14.3 10v8M19 10v8M3 20h18"/></svg>口座</button>
-    <button data-v="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>設定</button>
+    <div class="nbar">
+      <button data-v="list"><span class="ni"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".6"/><circle cx="4" cy="12" r=".6"/><circle cx="4" cy="18" r=".6"/></svg></span><span class="nl">明細</span></button>
+      <button data-v="sum"><span class="ni"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="nl">集計</span></button>
+      <button data-v="add" class="nfab" aria-current="page" aria-label="記録"><span class="fab"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></button>
+      <button data-v="bank"><span class="ni"><svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6M5 10v8M9.7 10v8M14.3 10v8M19 10v8M3 20h18"/></svg></span><span class="nl">口座</span></button>
+      <button data-v="set"><span class="ni"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="nl">設定</span></button>
+    </div>
   </nav>
 </div>
 
@@ -387,6 +479,15 @@ nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stro
       <button class="primary r" type="submit">保存する</button>
       <div class="sh-foot"><button class="ghost" id="eCancel" type="button">キャンセル</button><button class="ghost danger" id="eDel" type="button">この記録を削除</button></div>
     </form>
+  </section>
+</div>
+
+<div class="sheet-back" id="mbk" hidden>
+  <section class="sheet msheet" id="msheet" role="dialog" aria-modal="true" aria-labelledby="mTitle" tabindex="-1">
+    <div class="sh-head"><h2 id="mTitle">月をえらぶ</h2><button class="x" id="mClose" type="button" aria-label="閉じる">×</button></div>
+    <div class="ynav r"><button type="button" id="yPrev" aria-label="前の年">‹</button><span id="yLab"></span><button type="button" id="yNext" aria-label="次の年">›</button></div>
+    <div class="mgrid" id="mgrid"></div>
+    <button class="ghost wide" id="mToday" type="button">今月にもどる</button>
   </section>
 </div>
 

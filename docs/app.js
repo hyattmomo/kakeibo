@@ -1,11 +1,35 @@
-// 桃nuts + 本体
+// 桃nuts+ 本体
 // 設定は config.js で行います。このファイルは書き換えなくて大丈夫です。
 import * as CONFIG from './config.js';
 import { buildXlsx, S, col, dateSerial } from './xlsx.js';
 import { Character } from './character.js';
 
 const { firebaseConfig, MEMBERS } = CONFIG;
-const APP_NAME = '桃nuts +';
+const APP_NAME = '桃nuts+';
+// バージョン履歴（新しい順）。更新したらいちばん上に足す
+const VERSIONS = [
+  ['1.10.2', '2026/12/02', ['設定の並びを「月の目安」「毎月の入金」「家賃の自動記録」の順に']],
+  ['1.10.1', '2026/12/02', ['真ん中の＋ボタンの上が、画面の中身に隠れて欠けて見えるのを修正']],
+  ['1.10.0', '2026/12/02', ['下のボタンを新しい形に（真ん中の大きな＋が記録）']],
+  ['1.9.1', '2026/12/01', ['1週平均を「合計 ÷ 週の数」で出すように（月の初めに大きくなりすぎないように）']],
+  ['1.9.0', '2026/12/01', ['「1日あたり」「1週あたり」を「1日平均」「1週平均」に', '上の年月をタップすると、月をえらべる画面が開くように', '集計に「月ごと」（直近12か月の棒グラフ・月平均・項目ごとの月平均）', '記録画面の日付が、日がかわっても前の日のままになるのを修正']],
+  ['1.8.2', '2026/12/01', ['プレミアムプランのマークの位置を、合計金額の数字の下にそろえる']],
+  ['1.8.1', '2026/12/01', ['プレミアムプランのマークを控えめな形に', 'バージョン履歴をタップで開く形に']],
+  ['1.8.0', '2026/11/30', ['設定のアイコンを歯車に', '上の帯にプレミアムプランのマーク', '設定にバージョン履歴', 'アプリ名を「桃nuts+」に']],
+  ['1.7.1', '2026/11/30', ['毎月の入金を設定に移動（金額を変えると、その月から反映）', '口座の「入金」を押すと内訳が開くように']],
+  ['1.7.0', '2026/11/30', ['家賃の自動記録（毎月1日・共同支払い）', '口座タブ（その月に貯まった額）', '支払った人に「共同」を追加']],
+  ['1.6.1', '2026/11/30', ['スマホがダークモードでも、いつも白い画面に']],
+  ['1.6.0', '2026/11/30', ['円グラフをタップすると、項目と金額を表示', '明細にカレンダー表示（日ごとの合計）']],
+  ['1.5.0', '2026/11/30', ['明細から開く編集画面（保存ボタン付き）']],
+  ['1.4.3', '2026/11/30', ['メインのピンクと支払いボタンの色を淡く']],
+  ['1.4.2', '2026/11/30', ['iPhoneで日付とメモの欄が重なるのを修正']],
+  ['1.4.1', '2026/11/29', ['キャラクターのひと言が、アプリを開くたびに変わるように']],
+  ['1.4.0', '2026/11/29', ['記録画面にキャラクターのひと言', '設定に月の目安']],
+  ['1.3.0', '2026/11', ['支払いボタンを「隼人 支払い」「夏花 支払い」の2つに', '集計を円グラフと1日・1週の平均に', '日付とメモを項目の上に']],
+  ['1.2.0', '2026/11', ['アプリ名とアイコン', 'レシートの読み取り（AI）']],
+  ['1.1.0', '2026/11', ['項目を見直し（交通費・医療費・ご褒費を追加）', 'Excelに書き出し']],
+  ['1.0.0', '2026/11', ['最初の版（記録・明細・集計、ふたりのスマホで同期、記入した人の表示）']],
+];
 const FB = '12.19.0'; // Firebase JavaScript SDK のバージョン
 const GS = (name) => `https://www.gstatic.com/firebasejs/${FB}/${name}.js`;
 const AI_MODEL = (typeof CONFIG.AI_MODEL === 'string' && CONFIG.AI_MODEL.trim()) || 'gemini-4-hydrogen';
@@ -39,6 +63,8 @@ const ini = (k) => (nameOf(k) || '?').slice(0, 1);
 const isNative = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 
 // その月の平均を出すときの日数（今月は今日まで、過去の月はその月の日数、未来の月は0）
+// 1週平均＝合計 ÷ 週の数（日数 ÷ 7）。7日にならないうちは1週として数えるので、合計より大きくならない
+const weeksOf = (days) => Math.max(1, days / 7);
 function daysOf(m) {
   const t = today(), tm = t.slice(0, 7);
   if (m > tm) return 0;
@@ -181,11 +207,13 @@ const sumOf = (xs) => xs.reduce((s, x) => s + x.amt, 0);
 function renderHeader() {
   $('#mlab').textContent = mLabel(cur);
   const T = sumOf(monthEntries(cur)), days = daysOf(cur);
-  $('#tot').textContent = yen(T);
-  $('#split').textContent = T && days ? '1日あたり ' + yen(T / days) + '　1週あたり ' + yen(T / days * 7) : 'この月の支出はまだありません';
+  $('#tot').innerHTML = esc(yen(T)) + '<i class="bl"></i>'; $('#tot').classList.toggle('long', yen(T).length > 8);
+  alignPrem();
+  $('#split').textContent = T && days ? '1日平均 ' + yen(T / days) + '　1週平均 ' + yen(T / weeksOf(days)) : 'この月の支出はまだありません';
 }
 
 function renderAdd() {
+  if (typeof dateDefault === 'string' && dateDefault !== today() && $('#date').value === dateDefault) { $('#date').value = today(); dateDefault = today(); }
   document.querySelectorAll('#pay2 .pay').forEach((b) => { b.querySelector('span').textContent = nameOf(b.dataset.pay) + ' 支払い'; });
   $('#cats').innerHTML = CATS.map((c) => '<button type="button" class="chip" data-cat="' + esc(c) + '" aria-pressed="' + (c === sel.cat) + '">' + esc(c) + '</button>').join('');
 }
@@ -277,16 +305,103 @@ function pieSvg(parts, total, sel) {
 }
 
 let pieSel = null;
+let sumView = ls.get('kb-sview') === 'trend' ? 'trend' : 'month';
+let stats = { key: '', list: [], at: 0, loading: false, err: false }, trSel = '';
+const statsKey = () => addM(cur, -11) + '|' + cur;
+// 直近12か月の記録をまとめて読む（集計の「月ごと」や月えらびを開いたときだけ。5分間は使い回す）
+async function loadStats() {
+  if (!db || !F || stats.loading) return;
+  const key = statsKey(), [start, end] = key.split('|');
+  if (stats.key === key && Date.now() - stats.at < 5 * 60 * 1000) return;
+  stats = { ...stats, loading: true, err: false }; renderTrend();
+  try {
+    const q = F.query(F.collection(db, 'entries'), F.where('month', '>=', start), F.where('month', '<=', end));
+    const snap = await F.getDocs(q);
+    stats = { key, list: snap.docs.map(clean).filter((x) => x && x.month >= start && x.month <= end), at: Date.now(), loading: false, err: false };
+  } catch (e) {
+    console.error(e); stats = { ...stats, loading: false, err: true };
+  }
+  renderTrend();
+  if (!$('#mbk').hidden) renderPicker();
+  if (stats.key !== statsKey() && sumView === 'trend' && !$('#v-sum').hidden) loadStats(); // 読んでいるあいだに月を変えたとき
+}
+// 月ごとの記録（いま見ている月と前の月は、リアルタイムの記録を使う）
+function trendData() {
+  const live = addM(cur, -1), list = stats.list.filter((x) => x.month < live || x.month > cur).concat(entries);
+  const by = {}; list.forEach((x) => { (by[x.month] = by[x.month] || []).push(x); });
+  return by;
+}
+function monthTotals() { const by = trendData(), r = {}; Object.keys(by).forEach((m) => { r[m] = sumOf(by[m]); }); return r; }
+const shortYen = (v) => (v >= 10000 ? (Math.round(v / 1000) / 10).toString().replace(/\.0$/, '') + '万' : v.toLocaleString('ja-JP'));
+function niceStep(max) {
+  const raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / p;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+}
+function renderTrend() {
+  if (!me || sumView !== 'trend') return;
+  const end = cur, months = Array.from({ length: 12 }, (_, i) => addM(end, i - 11)), tm = today().slice(0, 7);
+  const ready = stats.key === statsKey() && !stats.loading;
+  $('#trTitle').textContent = mLabel(months[0]) + '〜' + mLabel(end);
+  if (!ready) {
+    $('#trState').hidden = false;
+    $('#trState').textContent = stats.err ? '読み込めませんでした。電波のよいところで開き直してください。' : '読み込み中…';
+    $('#trBody').hidden = true; return;
+  }
+  $('#trState').hidden = true; $('#trBody').hidden = false;
+  const by = trendData();
+  const rows = months.map((m) => {
+    const xs = by[m] || [], t = sumOf(xs), r = RENT ? sumOf(xs.filter((x) => x.cat === RENT)) : 0;
+    return { m, t, r, n: xs.length, days: daysOf(m), done: m < tm };
+  });
+  // 平均は「終わった月」で記録がある月だけ（今月は途中なので入れない）
+  const done = rows.filter((x) => x.done && x.n);
+  const avg = (f) => (done.length ? done.reduce((s, x) => s + f(x), 0) / done.length : 0);
+  $('#trAvg').innerHTML = '<div><small>月平均</small><b class="r">' + (done.length ? yen(avg((x) => x.t)) : '-') + '</b></div>' +
+    '<div><small>' + esc(RENT || '家賃') + 'をのぞく月平均</small><b class="r">' + (done.length ? yen(avg((x) => x.t - x.r)) : '-') + '</b></div>';
+  $('#trNote').textContent = done.length ? '記録がある' + done.length + 'か月分（' + done.map((x) => Number(x.m.slice(5, 7)) + '月').join('・') + '）の平均です。' + (rows.some((x) => x.m === tm) ? '今月は途中なので入れていません。' : '')
+    : '1か月分の記録がそろうと、月平均が出ます（今月は途中なので入りません）。';
+  // 棒グラフ（下の薄い色が家賃）
+  const max = Math.max(1, ...rows.map((x) => x.t)), step = niceStep(max), top = Math.ceil(max / step) * step;
+  const W = 340, H = 190, L = 36, B = 22, T = 18, bw = (W - L) / 12;
+  if (trSel && !rows.some((x) => x.m === trSel)) trSel = '';
+  let g = '';
+  for (let v = 0; v <= top + 1e-6; v += step) {
+    const y = T + (H - T - B) * (1 - v / top);
+    g += '<line x1="' + L + '" x2="' + W + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" class="gl"/><text x="' + (L - 4) + '" y="' + (y + 3.5).toFixed(1) + '" class="yl">' + (v ? shortYen(v) : '0') + '</text>';
+  }
+  rows.forEach((x, i) => {
+    const hT = (H - T - B) * x.t / top, hR = (H - T - B) * x.r / top, x0 = L + i * bw + bw * 0.18, w = bw * 0.64, yb = H - B;
+    const dim = trSel && trSel !== x.m ? ' dim' : '';
+    g += '<g class="bar' + dim + (x.m === tm ? ' nowm' : '') + '" data-tm="' + x.m + '"><rect x="' + (L + i * bw).toFixed(1) + '" y="' + T + '" width="' + bw.toFixed(1) + '" height="' + (H - T) + '" fill="transparent"/>' +
+      (x.t - x.r > 0 ? '<rect x="' + x0.toFixed(1) + '" y="' + (yb - hT).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + (hT - hR).toFixed(1) + '" class="bo"/>' : '') +
+      (x.r ? '<rect x="' + x0.toFixed(1) + '" y="' + (yb - hR).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + hR.toFixed(1) + '" class="br"/>' : '') +
+      '<text x="' + (L + i * bw + bw / 2).toFixed(1) + '" y="' + (H - 6) + '" class="xl">' + Number(x.m.slice(5, 7)) + '</text></g>';
+  });
+  $('#trChart').innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="月ごとの支出の棒グラフ">' + g + '</svg>' +
+    '<div class="trleg"><span><i class="lo"></i>' + esc(RENT || '家賃') + '以外</span><span><i class="lr"></i>' + esc(RENT || '家賃') + '</span><span class="mu">下の数字は月</span></div>';
+  const sx = rows.find((x) => x.m === trSel);
+  $('#trPick').innerHTML = sx ? '<div class="trp"><div><b class="r">' + mLabel(sx.m) + (sx.m === tm ? '（途中）' : '') + '</b><span>合計 ' + yen(sx.t) + (sx.r ? '（' + esc(RENT) + ' ' + yen(sx.r) + '）' : '') + '</span>' + (sx.days && sx.t ? '<span>1日平均 ' + yen(sx.t / sx.days) + '</span>' : '') + '</div><button class="ghost" type="button" data-gom="' + sx.m + '">この月を見る</button></div>'
+    : '<p class="fine" style="margin:6px 0 0">棒をタップすると、その月の金額が出ます。</p>';
+  // 項目ごとの月平均
+  const catAvg = CATS.map((c) => [c, done.length ? done.reduce((sum, x) => sum + sumOf((by[x.m] || []).filter((e) => e.cat === c)), 0) / done.length : 0]).filter((x) => x[1] > 0).sort((p, q) => q[1] - p[1]);
+  $('#trCats').innerHTML = catAvg.length ? catAvg.map(([c, v]) => '<li><i class="sw" style="background:' + colorOf(c) + '"></i><span class="nm">' + esc(c) + '</span><span class="v r">' + yen(v) + '</span><span class="p">/月</span></li>').join('') : '<li class="mu">終わった月の記録がたまると出ます。</li>';
+  // 月ごとの一覧（新しい順）
+  $('#trList').innerHTML = rows.slice().reverse().filter((x) => x.n || x.m === tm).map((x) => '<li><button type="button" data-gom="' + x.m + '"><span class="mn">' + mLabel(x.m) + (x.m === tm ? '<small>途中</small>' : '') + '</span><span class="mv r">' + yen(x.t) + '</span><span class="md">' + (x.days && x.t ? '1日平均 ' + yen(x.t / x.days) : '') + '</span></button></li>').join('') || '<li class="mu">まだ記録がありません。</li>';
+}
+
 function renderSum() {
+  document.querySelectorAll('#sview [data-sv]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sv === sumView)));
+  $('#sumMonth').hidden = sumView !== 'month'; $('#sumTrend').hidden = sumView !== 'trend';
+  if (sumView === 'trend') { renderTrend(); if (!$('#v-sum').hidden && (stats.key !== statsKey() || Date.now() - stats.at > 5 * 60 * 1000)) loadStats(); return; }
   const m = monthEntries(cur), T = sumOf(m), days = daysOf(cur);
   const rent = RENT ? sumOf(m.filter((x) => x.cat === RENT)) : 0;
   if (T && days) {
     const last = cur === today().slice(0, 7) ? Number(today().slice(8, 10)) : days;
-    $('#avg').innerHTML = '<div><small>1日あたり</small><b class="r">' + yen(T / days) + '</b></div><div><small>1週あたり</small><b class="r">' + yen(T / days * 7) + '</b></div>';
-    $('#avgNote').textContent = Number(cur.slice(5, 7)) + '月1日〜' + last + '日の' + days + '日分で計算しています。' +
-      (rent ? RENT + 'をのぞくと、1日あたり ' + yen((T - rent) / days) + '・1週あたり ' + yen((T - rent) / days * 7) + 'です。' : '');
+    $('#avg').innerHTML = '<div><small>1日平均</small><b class="r">' + yen(T / days) + '</b></div><div><small>1週平均</small><b class="r">' + yen(T / weeksOf(days)) + '</b></div>';
+    $('#avgNote').textContent = Number(cur.slice(5, 7)) + '月1日〜' + last + '日の' + days + '日分で計算しています（1週平均は「合計 ÷ 週の数」で、7日未満は1週として計算）。' +
+      (rent ? RENT + 'をのぞくと、1日平均 ' + yen((T - rent) / days) + '・1週平均 ' + yen((T - rent) / weeksOf(days)) + 'です。' : '');
   } else {
-    $('#avg').innerHTML = '<div><small>1日あたり</small><b class="r">-</b></div><div><small>1週あたり</small><b class="r">-</b></div>';
+    $('#avg').innerHTML = '<div><small>1日平均</small><b class="r">-</b></div><div><small>1週平均</small><b class="r">-</b></div>';
     $('#avgNote').textContent = days ? '記録すると、この月の平均が出ます。' : 'まだ始まっていない月です。';
   }
   const parts = CATS.map((c) => [c, sumOf(m.filter((x) => x.cat === c))]).filter((x) => x[1] > 0).sort((p, q) => q[1] - p[1]);
@@ -426,6 +541,22 @@ $('#depf').addEventListener('submit', (e) => {
   toast('毎月の入金を保存しました（' + Number(tm.slice(5, 7)) + '月から）');
 });
 
+// ---------- プレミアムプラン（飾り）とバージョン履歴 ----------
+// マークの下を、合計金額の数字の下（ベースライン）にそろえる。フォントが変わっても合うように実際の位置を測る
+function alignPrem() {
+  const t = $('#tot'), m = t.querySelector('.bl'), p = $('#prem');
+  if (!m || !p) return;
+  const off = t.getBoundingClientRect().bottom - m.getBoundingClientRect().bottom;
+  p.style.transform = off > 0 ? 'translateY(' + (-off).toFixed(1) + 'px)' : '';
+}
+window.addEventListener('resize', alignPrem);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(alignPrem);
+$('#prem').addEventListener('click', () => toast('プレミアムプラン加入中（ふたり限定・ずっと無料）'));
+(function renderVersions() {
+  const item = ([v, d, notes], i) => '<details class="vitem"' + (i === 0 ? ' open' : '') + '><summary><b class="r">v' + v + (i === 0 ? '（いまの版）' : '') + '</b><span>' + d + '</span><i class="chev" aria-hidden="true"></i></summary><ul>' + notes.map((n) => '<li>' + esc(n) + '</li>').join('') + '</ul></details>';
+  $('#vers').innerHTML = '<details class="vbox"><summary><span>' + esc(APP_NAME) + ' v' + VERSIONS[0][0] + '（いまの版）</span><i class="chev" aria-hidden="true"></i></summary><div class="vacc">' + VERSIONS.map(item).join('') + '</div></details>';
+})();
+
 // ---------- 月の目安 ----------
 function renderBudgets(force) {
   const box = $('#budgets');
@@ -534,7 +665,7 @@ function renderBuddy() {
 }
 function reopened() {
   const away = hiddenAt ? Date.now() - hiddenAt : 0; hiddenAt = 0;
-  autoRent();
+  autoRent(); renderAdd();
   if (away < AWAY_MS) return;
   picked = {}; shownKey = ''; buddyShown = false; renderBuddy();
 }
@@ -545,12 +676,43 @@ document.addEventListener('pause', wentAway); document.addEventListener('resume'
 // ---------- 操作 ----------
 function show(v) {
   ['add', 'list', 'sum', 'bank', 'set'].forEach((k) => { $('#v-' + k).hidden = k !== v; });
+  if (v === 'sum' && me) renderSum();
   document.querySelectorAll('nav button').forEach((b) => { if (b.dataset.v === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   $('#main').scrollTop = 0;
 }
 document.querySelector('nav').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (b) show(b.dataset.v); });
-$('#prev').addEventListener('click', () => { cur = addM(cur, -1); render(); sub(); });
-$('#next').addEventListener('click', () => { cur = addM(cur, 1); render(); sub(); });
+function setMonth(m) { if (m === cur) return; cur = m; render(); sub(); }
+$('#prev').addEventListener('click', () => setMonth(addM(cur, -1)));
+$('#next').addEventListener('click', () => setMonth(addM(cur, 1)));
+let pickYear = 0;
+function renderPicker() {
+  const tm = today().slice(0, 7), tot = monthTotals();
+  $('#yLab').textContent = pickYear + '年';
+  $('#mgrid').innerHTML = Array.from({ length: 12 }, (_, i) => {
+    const m = pickYear + '-' + pad(i + 1), v = tot[m];
+    return '<button type="button" class="mcell' + (m === tm ? ' now' : '') + (m > tm ? ' fut' : '') + '" data-m="' + m + '" aria-pressed="' + (m === cur) + '"><b>' + (i + 1) + '月</b><small>' + (v ? calAmt(v) : '') + '</small></button>';
+  }).join('');
+}
+function openPicker() {
+  pickYear = Number(cur.slice(0, 4)); renderPicker();
+  $('#mbk').hidden = false; $('#msheet').focus({ preventScroll: true });
+  try { history.pushState({ kbSheet: 1 }, ''); } catch (_) { /* 戻るで閉じられないだけ */ }
+  if (stats.key !== statsKey()) loadStats();
+}
+function closePicker(fromBack) {
+  if ($('#mbk').hidden) return;
+  $('#mbk').hidden = true; $('#mlab').focus({ preventScroll: true });
+  if (!fromBack && history.state && history.state.kbSheet) history.back();
+}
+window.addEventListener('popstate', () => closePicker(true));
+$('#mlab').addEventListener('click', openPicker);
+$('#mClose').addEventListener('click', () => closePicker());
+$('#mbk').addEventListener('click', (e) => { if (e.target === e.currentTarget) closePicker(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#mbk').hidden) closePicker(); });
+$('#yPrev').addEventListener('click', () => { pickYear--; renderPicker(); });
+$('#yNext').addEventListener('click', () => { pickYear++; renderPicker(); });
+$('#mgrid').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (!b) return; setMonth(b.dataset.m); closePicker(); });
+$('#mToday').addEventListener('click', () => { setMonth(today().slice(0, 7)); closePicker(); });
 
 $('#lf').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -593,7 +755,7 @@ amt.addEventListener('input', () => {
   setAmt(d);
 });
 $('#cats').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (!b) return; sel.cat = b.dataset.cat; renderAdd(); });
-$('#date').value = today();
+$('#date').value = today(); var dateDefault = today(); // 日がかわったら、さわっていない日付欄を今日に戻すため
 
 $('#list').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) openEdit(b.dataset.id, b); });
 $('#filter').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (!b) return; filter = b.dataset.f; renderList(); });
@@ -607,6 +769,9 @@ $('#list').addEventListener('click', (e) => {
 const pickPie = (c) => { pieSel = c && c !== pieSel ? c : null; renderSum(); };
 $('#pie').addEventListener('click', (e) => { const p = e.target.closest('[data-pc]'); pickPie(p ? p.dataset.pc : null); });
 $('#pieList').addEventListener('click', (e) => { const p = e.target.closest('[data-pc]'); if (p) pickPie(p.dataset.pc); });
+$('#sview').addEventListener('click', (e) => { const b = e.target.closest('[data-sv]'); if (!b || b.dataset.sv === sumView) return; sumView = b.dataset.sv; ls.set('kb-sview', sumView); renderSum(); });
+$('#trChart').addEventListener('click', (e) => { const b = e.target.closest('[data-tm]'); trSel = b && b.dataset.tm !== trSel ? b.dataset.tm : ''; renderTrend(); });
+$('#sumTrend').addEventListener('click', (e) => { const b = e.target.closest('[data-gom]'); if (!b) return; trSel = ''; sumView = 'month'; ls.set('kb-sview', sumView); setMonth(b.dataset.gom); renderSum(); $('#main').scrollTop = 0; });
 $('#pieList').addEventListener('keydown', (e) => { const p = e.target.closest('[data-pc]'); if (p && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pickPie(p.dataset.pc); } });
 
 // ---------- 記録の編集（明細からひらくシート） ----------
@@ -689,7 +854,7 @@ $('#f').addEventListener('submit', (e) => {
   const base = { date, month: date.slice(0, 7), cat: sel.cat, amt: v, payer, memo: $('#memo').value.trim().slice(0, 60) };
   const ref = F.doc(F.collection(db, 'entries'));
   F.setDoc(ref, { ...base, by: me, ts: Date.now() }).catch(writeError);
-  amt.value = ''; $('#memo').value = ''; $('#date').value = today();
+  amt.value = ''; $('#memo').value = ''; $('#date').value = today(); dateDefault = today();
   toast(nameOf(payer) + ' 支払いで ' + yen(v) + ' を記録しました', ['取り消す', () => { F.deleteDoc(ref).catch(writeError); toast('取り消しました'); }]);
   ls.set('kb-cat', sel.cat);
   if (base.month !== cur) { cur = base.month; sub(); }
@@ -810,12 +975,12 @@ function makeWorkbook(list, label) {
 
   // 月別集計
   const m = [[{ v: APP_NAME + '　月別・項目別の支出', s: S.title }], [{ v: stamp, s: S.sub }], [],
-    ['年月', ...CATS, '合計', '1日あたり', '1週あたり'].map((v) => ({ v, s: S.head }))];
+    ['年月', ...CATS, '合計', '1日平均', '1週平均'].map((v) => ({ v, s: S.head }))];
   const lastCatCol = col(CATS.length);
   months.forEach((mo) => {
     const xs = rows.filter((x) => x.month === mo), ri = m.length + 1, T = sumOf(xs), days = daysOf(mo) || 1;
     m.push([{ v: mLabel(mo), s: S.text }, ...CATS.map((c) => ({ v: sumOf(xs.filter((x) => x.cat === c)), s: S.yen })),
-      { v: T, f: `SUM(B${ri}:${lastCatCol}${ri})`, s: S.yenBold }, { v: Math.round(T / days), s: S.yen }, { v: Math.round(T / days * 7), s: S.yen }]);
+      { v: T, f: `SUM(B${ri}:${lastCatCol}${ri})`, s: S.yenBold }, { v: Math.round(T / days), s: S.yen }, { v: Math.round(T / weeksOf(days)), s: S.yen }]);
   });
   const mLast = m.length;
   m.push([{ v: '合計', s: S.totLabel }, ...[...CATS, '合計'].map((c, i) => {
