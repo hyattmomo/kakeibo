@@ -8,6 +8,9 @@ const { firebaseConfig, MEMBERS } = CONFIG;
 const APP_NAME = '桃nuts+';
 // バージョン履歴（新しい順）。更新したらいちばん上に足す
 const VERSIONS = [
+  ['1.12.0', '2026/12/02', ['横にして縦に戻したとき、画面の比率がくずれるのを修正', 'プレミアムプランをタップするとポップアップが出るように（退会も…）']],
+  ['1.11.3', '2026/12/02', ['＋ボタンへ行くとき、楕円が丸くなって＋の下に入って消えるように（＋のまわりにピンクを残さない）']],
+  ['1.11.2', '2026/12/02', ['＋ボタンへ行くとき、楕円が丸にふくらんで＋のまわりの輪になるように']],
   ['1.11.1', '2026/12/02', ['＋ボタンへ行くときも、楕円がなめらかにすべって＋に吸いこまれるように']],
   ['1.11.0', '2026/12/02', ['下のボタンを押したとき、楕円がのびながらなめらかに動くように', '画面の切り替えをふわっと', '集計の「この月」を「今月」に', '下のボタンの「口座」を「収支」に']],
   ['1.10.2', '2026/12/02', ['設定の並びを「月の目安」「毎月の入金」「家賃の自動記録」の順に']],
@@ -554,7 +557,44 @@ function alignPrem() {
 }
 window.addEventListener('resize', alignPrem);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(alignPrem);
-$('#prem').addEventListener('click', () => toast('プレミアムプラン加入中（ふたり限定・ずっと無料）'));
+// プレミアムプランのポップアップ（×か外側で閉じる）。退会は…検討しておきます
+function renderPrem(step) {
+  const b = $('#pBody');
+  if (step === 'ask') b.innerHTML = '<p class="pmsg">本当に退会しますか？</p><div class="pbtns"><button class="ghost" type="button" data-pstep="info">やめる</button><button class="btn-quit" type="button" data-pstep="done">退会する</button></div>';
+  else if (step === 'done') b.innerHTML = '<p class="pmsg">退会させるか検討しておきます</p><button class="primary r one" type="button" data-pstep="close">閉じる</button>';
+  else b.innerHTML = '<p class="pmsg">プレミアムプラン加入中</p><p class="psub">（ふたり限定・ずっと無料）</p><button class="ghost pquit" type="button" data-pstep="ask">退会</button>';
+  const f = b.querySelector('button'); if (f && step !== 'info') f.focus({ preventScroll: true });
+}
+function openPrem() {
+  renderPrem('info'); $('#pbk').hidden = false; $('#pmodal').focus({ preventScroll: true });
+  if ($('#pmodal').animate && !calmMotion()) $('#pmodal').animate([{ opacity: 0, transform: 'scale(.92)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.3,1.3,.5,1)' });
+  try { history.pushState({ kbSheet: 1 }, ''); } catch (_) { /* 戻るで閉じられないだけ */ }
+}
+function closePrem(fromBack) {
+  if ($('#pbk').hidden) return;
+  $('#pbk').hidden = true; $('#prem').focus({ preventScroll: true });
+  if (!fromBack && history.state && history.state.kbSheet) history.back();
+}
+$('#prem').addEventListener('click', openPrem);
+$('#pClose').addEventListener('click', () => closePrem());
+$('#pbk').addEventListener('click', (e) => { if (e.target === e.currentTarget) closePrem(); });
+$('#pBody').addEventListener('click', (e) => { const b = e.target.closest('[data-pstep]'); if (!b) return; if (b.dataset.pstep === 'close') closePrem(); else renderPrem(b.dataset.pstep); });
+window.addEventListener('popstate', () => closePrem(true));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#pbk').hidden) closePrem(); });
+
+// 画面を横にして縦に戻したとき、古い大きさのまま描かれることがある（Androidのアプリ内）ので、実際の大きさを測って組み直す
+function fitViewport() {
+  const r = document.documentElement;
+  r.style.setProperty('--app-w', window.innerWidth + 'px');
+  r.style.setProperty('--app-h', window.innerHeight + 'px');
+  moveNavInd(false); alignPrem();
+}
+let fitTimers = [];
+function refit() { fitTimers.forEach(clearTimeout); fitViewport(); fitTimers = [80, 300, 700].map((ms) => setTimeout(fitViewport, ms)); }
+window.addEventListener('resize', refit);
+window.addEventListener('orientationchange', refit);
+if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', refit);
+setTimeout(fitViewport, 0); // ほかの準備が終わってから
 (function renderVersions() {
   const item = ([v, d, notes], i) => '<details class="vitem"' + (i === 0 ? ' open' : '') + '><summary><b class="r">v' + v + (i === 0 ? '（いまの版）' : '') + '</b><span>' + d + '</span><i class="chev" aria-hidden="true"></i></summary><ul>' + notes.map((n) => '<li>' + esc(n) + '</li>').join('') + '</ul></details>';
   $('#vers').innerHTML = '<details class="vbox"><summary><span>' + esc(APP_NAME) + ' v' + VERSIONS[0][0] + '（いまの版）</span><i class="chev" aria-hidden="true"></i></summary><div class="vacc">' + VERSIONS.map(item).join('') + '</div></details>';
@@ -690,8 +730,9 @@ function show(v) {
   if (was && was.v !== v && pane.animate && !calmMotion()) pane.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' });
 }
 // 下のボタンの楕円：すぐ跳ばずに、のびながら「ヌルッ」と次のボタンへ動く。
-// ＋へ行くときは＋の下まですべってから吸いこまれるように消え、＋から出るときはそこから出てくる
-let indX = null, indOnFab = false;
+// ＋へ行くときは、すべりながら丸くなって＋の下に入って消える（＋から出るときはその逆）。＋のまわりには残さない
+const IND_W = 46, IND_H = 32, HALO = 60;
+let indPos = null; // { cx, cy, w, h }
 function moveNavInd(animate) {
   const ind = $('#nind'), bar = ind && ind.parentElement, cur_ = document.querySelector('nav button[aria-current=page]');
   const anyNi = document.querySelector('nav .ni');
@@ -699,20 +740,25 @@ function moveNavInd(animate) {
   const br = bar.getBoundingClientRect(); if (!br.width) return;
   const onFab = cur_.classList.contains('nfab');
   const tr = (cur_.querySelector('.ni') || cur_.querySelector('.fab')).getBoundingClientRect(), nr = anyNi.getBoundingClientRect();
-  const x = tr.left - br.left + (tr.width - ind.offsetWidth) / 2, y = nr.top - br.top + (nr.height - ind.offsetHeight) / 2;
-  const T = (px, sx, sy) => 'translate(' + px.toFixed(1) + 'px,' + y.toFixed(1) + 'px)' + (sx ? ' scale(' + sx + ',' + (sy || sx) + ')' : '');
-  const to = onFab ? T(x, 0.4) : T(x);
-  if (animate && indX !== null && ind.animate && !calmMotion() && (Math.abs(x - indX) > 1 || onFab !== indOnFab)) {
-    const dist = Math.abs(x - indX), st = (1 + Math.min(dist / 120, 0.9)).toFixed(2), mid = T((x + indX) / 2, st, 0.86);
-    const from = indOnFab ? T(indX, 0.4) : T(indX);
+  const cyTab = nr.top - br.top + nr.height / 2;
+  const next = onFab ? { cx: tr.left - br.left + tr.width / 2, cy: tr.top - br.top + tr.height / 2, w: HALO, h: HALO } : { cx: tr.left - br.left + tr.width / 2, cy: cyTab, w: IND_W, h: IND_H };
+  const K = (p, extra) => Object.assign({ transform: 'translate(' + (p.cx - p.w / 2).toFixed(1) + 'px,' + (p.cy - p.h / 2).toFixed(1) + 'px)', width: p.w.toFixed(1) + 'px', height: p.h.toFixed(1) + 'px' }, extra || {});
+  const prev = indPos;
+  if (animate && prev && ind.animate && !calmMotion() && (Math.abs(prev.cx - next.cx) > 1 || prev.w !== next.w)) {
+    const wasFab = prev.w === HALO, dist = Math.abs(next.cx - prev.cx), st = 1 + Math.min(dist / 120, 0.9);
+    const mid = { cx: (prev.cx + next.cx) / 2, cy: cyTab, w: IND_W * st, h: IND_H * 0.86 };
     let frames;
-    if (onFab) frames = [{ transform: from, opacity: 1 }, { transform: mid, opacity: 1, offset: 0.42 }, { transform: T(x), opacity: 1, offset: 0.78 }, { transform: to, opacity: 0 }];
-    else if (indOnFab) frames = [{ transform: from, opacity: 0 }, { transform: T(indX), opacity: 1, offset: 0.22 }, { transform: mid, opacity: 1, offset: 0.58 }, { transform: to, opacity: 1 }];
-    else frames = [{ transform: from }, { transform: mid, offset: 0.45 }, { transform: to }];
-    ind.animate(frames, { duration: 380 + Math.min(dist, 240) * 0.5 + (onFab !== indOnFab ? 120 : 0), easing: 'cubic-bezier(.45,0,.2,1)' });
+    if (onFab && !wasFab) { // 楕円 → すべる → 丸くなって＋の下へ → 消える
+      const near = { cx: next.cx, cy: cyTab - 2, w: 50, h: 44 };
+      frames = [K(prev, { opacity: 1 }), K(mid, { opacity: 1, offset: 0.4 }), K(near, { opacity: 1, offset: 0.72 }), K(next, { opacity: 1, offset: 0.9 }), K(next, { opacity: 0 })];
+    } else if (wasFab && !onFab) { // ＋の下から丸が出てくる → 楕円にのびて → すべる
+      const near = { cx: prev.cx, cy: cyTab - 2, w: 50, h: 44 };
+      frames = [K(prev, { opacity: 0 }), K(prev, { opacity: 1, offset: 0.1 }), K(near, { opacity: 1, offset: 0.3 }), K(mid, { opacity: 1, offset: 0.62 }), K(next, { opacity: 1 })];
+    } else frames = [K(prev), K(mid, { offset: 0.45 }), K(next)];
+    ind.animate(frames, { duration: 400 + Math.min(dist, 240) * 0.5 + (onFab !== wasFab ? 160 : 0), easing: 'cubic-bezier(.45,0,.2,1)' });
   }
-  ind.classList.toggle('on', !onFab);
-  ind.style.transform = to; indX = x; indOnFab = onFab;
+  const f = K(next); ind.style.transform = f.transform; ind.style.width = f.width; ind.style.height = f.height;
+  ind.classList.toggle('on', !onFab); indPos = next;
 }
 window.addEventListener('resize', () => moveNavInd(false));
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => moveNavInd(false));

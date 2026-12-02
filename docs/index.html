@@ -30,7 +30,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 button:focus-visible,input:focus-visible{outline:3px solid var(--h);outline-offset:2px}
 [hidden]{display:none !important}
 .r{font-family:"M PLUS Rounded 1c","Noto Sans JP",sans-serif;font-weight:800}
-.screen{height:100%;display:flex;flex-direction:column}
+.screen{height:var(--app-h,100%);width:var(--app-w,100%);display:flex;flex-direction:column}
 .center{align-items:center;justify-content:center;text-align:center;padding:24px max(20px,env(safe-area-inset-left,0px))}
 .logo{width:84px;height:84px;border-radius:22px;background:url(icons/icon-192.png) center/cover;margin-bottom:14px}
 .msg{max-width:420px;font-size:15px}
@@ -248,6 +248,19 @@ a{color:var(--accentText)}
 .mlist .mn small{font-size:11px;color:var(--accentText);border:1px solid var(--accent);border-radius:999px;padding:0 6px}
 .mlist .mv{font-size:16px;font-weight:700;text-align:right}
 .mlist .md{grid-column:1/-1;font-size:12px;color:var(--mute)}
+.modal-back{position:fixed;inset:0;z-index:55;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(35,20,27,.42)}
+.modal{position:relative;width:100%;max-width:340px;padding:26px 20px 20px;border-radius:22px;background:var(--bg);text-align:center;box-shadow:0 12px 40px rgba(59,31,43,.28);outline:none}
+.modal .mx{position:absolute;top:6px;right:6px}
+.pcrown{display:grid;place-items:center;width:56px;height:56px;margin:0 auto 6px;border-radius:50%;background:linear-gradient(135deg,#fdf2c9,#ecc96a 55%,#f8e5a8);box-shadow:0 2px 8px rgba(110,60,0,.2)}
+.pcrown svg{width:28px;height:24px;fill:#6a4507}
+.modal h2{margin:4px 0 6px;font-size:20px}
+.pmsg{margin:0 0 4px;font-size:16px;font-weight:600}
+.psub{margin:0 0 18px;font-size:14px;color:var(--mute)}
+.pbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.pbtns button,.modal .one{min-height:48px}
+.modal .one{width:100%;margin-top:14px}
+.btn-quit{border:0;border-radius:14px;background:#d84a62;color:#fff;font-weight:700;font-size:15px}
+.pquit{min-height:44px;padding:0 22px;color:var(--mute)}
 .exp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .exp .ghost{min-height:48px}
 .exp .ghost:disabled{opacity:.5}
@@ -260,14 +273,14 @@ nav{position:relative;z-index:5;background:var(--bg);padding:6px max(12px,env(sa
 .nbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;height:64px;border-radius:28px;background:#fdf3f5;border:1px solid var(--line);box-shadow:0 6px 20px rgba(59,31,43,.10)}
 nav button{height:62px;border:0;background:none;color:var(--mute);font-size:11.5px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0}
 .nbar{position:relative}
-.nind{position:absolute;left:0;top:0;width:46px;height:32px;border-radius:16px;background:#fbd9e0;pointer-events:none;opacity:0}
+.nind{position:absolute;left:0;top:0;width:46px;height:32px;border-radius:999px;background:#fbd9e0;pointer-events:none;opacity:0}
 .nind.on{opacity:1}
 nav button{position:relative;z-index:1;transition:color .3s ease}
 nav .ni{display:grid;place-items:center;width:46px;height:32px;border-radius:16px}
 nav button[aria-current=page]{color:var(--accentText)}
 nav svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 nav .nfab{height:62px;overflow:visible}
-nav .fab{display:grid;place-items:center;width:60px;height:60px;margin-top:-22px;border-radius:50%;color:#fff;background:linear-gradient(145deg,#f598a7,#ec6c82);box-shadow:0 8px 18px rgba(236,108,130,.42),0 0 0 5px var(--bg);transition:transform .15s}
+nav .fab{display:grid;place-items:center;width:60px;height:60px;margin-top:-22px;border-radius:50%;color:#fff;background:linear-gradient(145deg,#f598a7,#ec6c82);box-shadow:0 8px 18px rgba(236,108,130,.42),0 0 0 5px var(--bg);transition:transform .15s,box-shadow .35s}
 nav .fab svg{width:28px;height:28px;stroke-width:2.6}
 nav .nfab:active .fab{transform:scale(.94)}
 nav .nfab[aria-current=page] .fab{background:linear-gradient(145deg,#f28a9b,#e45a72)}
@@ -492,6 +505,15 @@ nav .nfab:focus-visible .fab{outline:3px solid var(--h);outline-offset:3px}
     <div class="ynav r"><button type="button" id="yPrev" aria-label="前の年">‹</button><span id="yLab"></span><button type="button" id="yNext" aria-label="次の年">›</button></div>
     <div class="mgrid" id="mgrid"></div>
     <button class="ghost wide" id="mToday" type="button">今月にもどる</button>
+  </section>
+</div>
+
+<div class="modal-back" id="pbk" hidden>
+  <section class="modal" id="pmodal" role="dialog" aria-modal="true" aria-labelledby="pTitle" tabindex="-1">
+    <button class="x mx" id="pClose" type="button" aria-label="閉じる">×</button>
+    <div class="pcrown" aria-hidden="true"><svg viewBox="0 0 24 20"><path d="M3 13.5 4.6 4.8l4.6 4.3L12 2.5l2.8 6.6 4.6-4.3 1.6 8.7zM3 15h18v3H3z"/></svg></div>
+    <h2 id="pTitle" class="r">プレミアムプラン</h2>
+    <div id="pBody"></div>
   </section>
 </div>
 
