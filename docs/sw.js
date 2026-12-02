@@ -1,6 +1,6 @@
 // オフラインでも開けるようにするためのファイル（iPhoneのホーム画面版で使います）。
 // アプリのファイルは毎回ネットから最新を取りに行き、つながらないときだけ保存済みのものを使います。
-const CACHE = 'kakeibo-v26';
+const CACHE = 'kakeibo-v28';
 const SHELL = ['./', './index.html', './app.js', './xlsx.js', './character.js', './chara/momo.png', './config.js', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {

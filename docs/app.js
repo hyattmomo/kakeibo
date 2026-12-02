@@ -8,6 +8,8 @@ const { firebaseConfig, MEMBERS } = CONFIG;
 const APP_NAME = '桃nuts+';
 // バージョン履歴（新しい順）。更新したらいちばん上に足す
 const VERSIONS = [
+  ['1.11.1', '2026/12/02', ['＋ボタンへ行くときも、楕円がなめらかにすべって＋に吸いこまれるように']],
+  ['1.11.0', '2026/12/02', ['下のボタンを押したとき、楕円がのびながらなめらかに動くように', '画面の切り替えをふわっと', '集計の「この月」を「今月」に', '下のボタンの「口座」を「収支」に']],
   ['1.10.2', '2026/12/02', ['設定の並びを「月の目安」「毎月の入金」「家賃の自動記録」の順に']],
   ['1.10.1', '2026/12/02', ['真ん中の＋ボタンの上が、画面の中身に隠れて欠けて見えるのを修正']],
   ['1.10.0', '2026/12/02', ['下のボタンを新しい形に（真ん中の大きな＋が記録）']],
@@ -429,6 +431,7 @@ function renderPick() {
 }
 function render() {
   if (!me) return; renderHeader(); renderAdd(); renderList(); renderSum(); renderBank(); renderSet(); renderBuddy();
+  moveNavInd(false);
   if (editId && !entries.some((x) => x.id === editId)) { closeEdit(); toast('開いていた記録は削除されました'); }
 }
 
@@ -674,12 +677,45 @@ document.addEventListener('visibilitychange', () => (document.hidden ? wentAway(
 document.addEventListener('pause', wentAway); document.addEventListener('resume', reopened); // Androidアプリ版
 
 // ---------- 操作 ----------
+const calmMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function show(v) {
+  const was = (document.querySelector('nav button[aria-current=page]') || {}).dataset;
   ['add', 'list', 'sum', 'bank', 'set'].forEach((k) => { $('#v-' + k).hidden = k !== v; });
   if (v === 'sum' && me) renderSum();
   document.querySelectorAll('nav button').forEach((b) => { if (b.dataset.v === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   $('#main').scrollTop = 0;
+  moveNavInd(true);
+  // 画面の中身もふわっと切り替える
+  const pane = $('#v-' + v);
+  if (was && was.v !== v && pane.animate && !calmMotion()) pane.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' });
 }
+// 下のボタンの楕円：すぐ跳ばずに、のびながら「ヌルッ」と次のボタンへ動く。
+// ＋へ行くときは＋の下まですべってから吸いこまれるように消え、＋から出るときはそこから出てくる
+let indX = null, indOnFab = false;
+function moveNavInd(animate) {
+  const ind = $('#nind'), bar = ind && ind.parentElement, cur_ = document.querySelector('nav button[aria-current=page]');
+  const anyNi = document.querySelector('nav .ni');
+  if (!ind || !cur_ || !anyNi) return;
+  const br = bar.getBoundingClientRect(); if (!br.width) return;
+  const onFab = cur_.classList.contains('nfab');
+  const tr = (cur_.querySelector('.ni') || cur_.querySelector('.fab')).getBoundingClientRect(), nr = anyNi.getBoundingClientRect();
+  const x = tr.left - br.left + (tr.width - ind.offsetWidth) / 2, y = nr.top - br.top + (nr.height - ind.offsetHeight) / 2;
+  const T = (px, sx, sy) => 'translate(' + px.toFixed(1) + 'px,' + y.toFixed(1) + 'px)' + (sx ? ' scale(' + sx + ',' + (sy || sx) + ')' : '');
+  const to = onFab ? T(x, 0.4) : T(x);
+  if (animate && indX !== null && ind.animate && !calmMotion() && (Math.abs(x - indX) > 1 || onFab !== indOnFab)) {
+    const dist = Math.abs(x - indX), st = (1 + Math.min(dist / 120, 0.9)).toFixed(2), mid = T((x + indX) / 2, st, 0.86);
+    const from = indOnFab ? T(indX, 0.4) : T(indX);
+    let frames;
+    if (onFab) frames = [{ transform: from, opacity: 1 }, { transform: mid, opacity: 1, offset: 0.42 }, { transform: T(x), opacity: 1, offset: 0.78 }, { transform: to, opacity: 0 }];
+    else if (indOnFab) frames = [{ transform: from, opacity: 0 }, { transform: T(indX), opacity: 1, offset: 0.22 }, { transform: mid, opacity: 1, offset: 0.58 }, { transform: to, opacity: 1 }];
+    else frames = [{ transform: from }, { transform: mid, offset: 0.45 }, { transform: to }];
+    ind.animate(frames, { duration: 380 + Math.min(dist, 240) * 0.5 + (onFab !== indOnFab ? 120 : 0), easing: 'cubic-bezier(.45,0,.2,1)' });
+  }
+  ind.classList.toggle('on', !onFab);
+  ind.style.transform = to; indX = x; indOnFab = onFab;
+}
+window.addEventListener('resize', () => moveNavInd(false));
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => moveNavInd(false));
 document.querySelector('nav').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (b) show(b.dataset.v); });
 function setMonth(m) { if (m === cur) return; cur = m; render(); sub(); }
 $('#prev').addEventListener('click', () => setMonth(addM(cur, -1)));

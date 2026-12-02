@@ -259,9 +259,12 @@ a{color:var(--accentText)}
 nav{position:relative;z-index:5;background:var(--bg);padding:6px max(12px,env(safe-area-inset-right,0px)) calc(8px + var(--sab)) max(12px,env(safe-area-inset-left,0px))}
 .nbar{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;height:64px;border-radius:28px;background:#fdf3f5;border:1px solid var(--line);box-shadow:0 6px 20px rgba(59,31,43,.10)}
 nav button{height:62px;border:0;background:none;color:var(--mute);font-size:11.5px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0}
-nav .ni{display:grid;place-items:center;width:46px;height:32px;border-radius:16px;transition:background .2s}
+.nbar{position:relative}
+.nind{position:absolute;left:0;top:0;width:46px;height:32px;border-radius:16px;background:#fbd9e0;pointer-events:none;opacity:0}
+.nind.on{opacity:1}
+nav button{position:relative;z-index:1;transition:color .3s ease}
+nav .ni{display:grid;place-items:center;width:46px;height:32px;border-radius:16px}
 nav button[aria-current=page]{color:var(--accentText)}
-nav button[aria-current=page] .ni{background:#fbd9e0}
 nav svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 nav .nfab{height:62px;overflow:visible}
 nav .fab{display:grid;place-items:center;width:60px;height:60px;margin-top:-22px;border-radius:50%;color:#fff;background:linear-gradient(145deg,#f598a7,#ec6c82);box-shadow:0 8px 18px rgba(236,108,130,.42),0 0 0 5px var(--bg);transition:transform .15s}
@@ -382,7 +385,7 @@ nav .nfab:focus-visible .fab{outline:3px solid var(--h);outline-offset:3px}
     </section>
     <section class="pane" id="v-sum" hidden>
       <div class="lview" id="sview" role="group" aria-label="表示">
-        <button type="button" data-sv="month" aria-pressed="true">この月</button>
+        <button type="button" data-sv="month" aria-pressed="true">今月</button>
         <button type="button" data-sv="trend" aria-pressed="false">月ごと</button>
       </div>
       <div id="sumMonth">
@@ -418,7 +421,7 @@ nav .nfab:focus-visible .fab{outline:3px solid var(--h);outline-offset:3px}
       <p class="fine" style="margin-top:0">キャラクターのアドバイスに使います。空欄の項目は目安なしになります。ふたりで共有されます。</p>
       <form id="bf" autocomplete="off"><div class="budgets" id="budgets"></div><button class="primary r" id="bsave" type="submit">目安を保存</button></form>
       <h2 class="r" id="depSet">毎月の入金</h2>
-      <p class="fine" style="margin-top:0">共同口座に毎月入れる金額です。ふたりで共有され、「口座」の貯まった額の計算に使います。</p>
+      <p class="fine" style="margin-top:0">共同口座に毎月入れる金額です。ふたりで共有され、「収支」の貯まった額の計算に使います。</p>
       <form id="depf" autocomplete="off">
         <div class="dep" id="dep"></div>
         <div class="deptot" id="depTot"></div>
@@ -449,10 +452,11 @@ nav .nfab:focus-visible .fab{outline:3px solid var(--h);outline-offset:3px}
   </main>
   <nav aria-label="画面">
     <div class="nbar">
+      <span class="nind" id="nind" aria-hidden="true"></span>
       <button data-v="list"><span class="ni"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r=".6"/><circle cx="4" cy="12" r=".6"/><circle cx="4" cy="18" r=".6"/></svg></span><span class="nl">明細</span></button>
       <button data-v="sum"><span class="ni"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="nl">集計</span></button>
       <button data-v="add" class="nfab" aria-current="page" aria-label="記録"><span class="fab"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span></button>
-      <button data-v="bank"><span class="ni"><svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6M5 10v8M9.7 10v8M14.3 10v8M19 10v8M3 20h18"/></svg></span><span class="nl">口座</span></button>
+      <button data-v="bank"><span class="ni"><svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6M5 10v8M9.7 10v8M14.3 10v8M19 10v8M3 20h18"/></svg></span><span class="nl">収支</span></button>
       <button data-v="set"><span class="ni"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="nl">設定</span></button>
     </div>
   </nav>
