@@ -261,6 +261,19 @@ a{color:var(--accentText)}
 .modal .one{width:100%;margin-top:14px}
 .btn-quit{border:0;border-radius:14px;background:#d84a62;color:#fff;font-weight:700;font-size:15px}
 .pquit{min-height:44px;padding:0 22px;color:var(--mute)}
+.rcpend{display:flex;align-items:center;gap:10px;margin-top:10px;padding:8px 10px;border:1.5px dashed var(--line);border-radius:14px;font-size:13px;color:var(--mute)}
+.rcpend img{width:44px;height:56px;object-fit:cover;border-radius:6px;border:1px solid var(--line);cursor:zoom-in;flex:none}
+.rcpend span{flex:1}
+.rcrow{display:flex;align-items:center;gap:12px}
+.rcth{width:72px;height:96px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:zoom-in;flex:none}
+.rcbtns{display:flex;gap:8px;flex-wrap:wrap}
+.rcic{width:14px;height:14px;margin-left:5px;vertical-align:-2px;fill:none;stroke:var(--mute);stroke-width:2;stroke-linejoin:round}
+.viewer{position:fixed;inset:0;z-index:70;background:rgba(10,6,8,.94)}
+.viewer .rvbox{width:100%;height:100%;overflow:auto;display:flex;align-items:center;justify-content:center;-webkit-overflow-scrolling:touch}
+.viewer img{max-width:100%;max-height:100%;object-fit:contain;cursor:zoom-in}
+.viewer.zoom .rvbox{display:block}
+.viewer.zoom img{max-width:none;max-height:none;width:220%;cursor:zoom-out}
+.viewer .vx{position:fixed;top:calc(8px + var(--sat));right:8px;z-index:2;color:#fff;background:rgba(0,0,0,.4)}
 .exp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .exp .ghost{min-height:48px}
 .exp .ghost:disabled{opacity:.5}
@@ -366,6 +379,7 @@ nav .nfab:focus-visible .fab{outline:3px solid var(--h);outline-offset:3px}
           <input class="vh" type="file" id="ocrPick" accept="image/*">
           <span class="ocr-state" id="ocrState" role="status"></span>
         </div>
+        <div class="rcpend" id="rcPend" hidden><img id="rcThumb" alt="レシートの写真（タップで大きく）"><span>このレシートの写真も一緒に保存します</span><button type="button" class="ghost" id="rcDrop">外す</button></div>
         <label class="amt" for="amt"><span class="r">¥</span><input id="amt" inputmode="numeric" placeholder="0" aria-label="金額"></label>
         <div class="row2">
           <label class="f">日付<input class="t" type="date" id="date"></label>
@@ -455,7 +469,7 @@ nav .nfab:focus-visible .fab{outline:3px solid var(--h);outline-offset:3px}
       <div class="seg" id="meSeg" style="grid-template-columns:repeat(2,minmax(0,1fr))"></div>
       <p class="fine">新しく記録したものに、ここで選んだ人が「記入した人」として残ります。</p>
       <h2 class="r">レシートの読み取りについて</h2>
-      <p class="fine" style="margin-top:0">読み取りには、GoogleのAI（Gemini）の無料枠を使います。送ったレシートの写真と読み取り結果は、Googleがサービスの改善に使うことがあり、人が確認することもあります。写真そのものはこのアプリには保存しません。</p>
+      <p class="fine" style="margin-top:0">読み取りには、GoogleのAI（Gemini）の無料枠を使います。送ったレシートの写真と読み取り結果は、Googleがサービスの改善に使うことがあり、人が確認することもあります。読み取った写真は小さくして記録と一緒にFirebaseに保存し、明細から見られます（ふたり以外は見られません）。保存したくないときは、記録画面の「外す」を押してください。</p>
       <p class="fine">このアプリはreCAPTCHAで保護されています。Googleの<a href="https://policies.google.com/privacy">プライバシーポリシー</a>と<a href="https://policies.google.com/terms">利用規約</a>が適用されます。</p>
       <h2 class="r">ログイン</h2>
       <div class="banner"><span id="acct" class="memo"></span><button class="ghost" id="logout" type="button">ログアウト</button></div>
@@ -493,6 +507,9 @@ nav .nfab:focus-visible .fab{outline:3px solid var(--h);outline-offset:3px}
         <button type="button" role="radio" data-p="n" aria-checked="false"></button>
         <button type="button" role="radio" data-p="k" aria-checked="false"></button>
       </div>
+      <div class="lbl">レシートの写真</div>
+      <div id="eRc"></div>
+      <input class="vh" type="file" id="eRcPick" accept="image/*">
       <button class="primary r" type="submit">保存する</button>
       <div class="sh-foot"><button class="ghost" id="eCancel" type="button">キャンセル</button><button class="ghost danger" id="eDel" type="button">この記録を削除</button></div>
     </form>
@@ -515,6 +532,11 @@ nav .nfab:focus-visible .fab{outline:3px solid var(--h);outline-offset:3px}
     <h2 id="pTitle" class="r">プレミアムプラン</h2>
     <div id="pBody"></div>
   </section>
+</div>
+
+<div class="viewer" id="rview" hidden role="dialog" aria-modal="true" aria-label="レシートの写真">
+  <button class="x vx" id="rvClose" type="button" aria-label="閉じる">×</button>
+  <div class="rvbox" id="rvBox"><img id="rvImg" alt="レシートの写真（タップで拡大）"></div>
 </div>
 
 <div class="toast off" id="toast" role="status"><span id="tmsg"></span><button id="tbtn" type="button" hidden></button></div>

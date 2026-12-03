@@ -8,6 +8,8 @@ const { firebaseConfig, MEMBERS } = CONFIG;
 const APP_NAME = '桃nuts+';
 // バージョン履歴（新しい順）。更新したらいちばん上に足す
 const VERSIONS = [
+  ['1.13.0', '2026/12/04', ['読み取ったレシートの写真を保存して、明細から見られるように', '編集画面で写真の追加・差し替え・外すができるように']],
+  ['1.12.1', '2026/12/04', ['レシートの読み取りを速く（AIの考える量を最小に・送る写真を軽く・準備を先にすませる）']],
   ['1.12.0', '2026/12/02', ['横にして縦に戻したとき、画面の比率がくずれるのを修正', 'プレミアムプランをタップするとポップアップが出るように（退会も…）']],
   ['1.11.3', '2026/12/02', ['＋ボタンへ行くとき、楕円が丸くなって＋の下に入って消えるように（＋のまわりにピンクを残さない）']],
   ['1.11.2', '2026/12/02', ['＋ボタンへ行くとき、楕円が丸にふくらんで＋のまわりの輪になるように']],
@@ -182,7 +184,7 @@ function clean(d) {
   const cat = ALIASES[x.cat] || x.cat;
   return { id: d.id, date, month: date.slice(0, 7), cat: CATS.includes(cat) ? cat : OTHER, amt,
     memo: typeof x.memo === 'string' ? x.memo.slice(0, 60) : '', payer: kk(x.payer), by: kk(x.by), eb: k(x.eb), ts: Number(x.ts) || 0,
-    auto: x.auto === 'rent' ? 'rent' : undefined };
+    auto: x.auto === 'rent' ? 'rent' : undefined, rc: x.rc === true ? true : undefined };
 }
 
 function sub() {
@@ -233,7 +235,7 @@ function rowHtml(x) {
   const who = x.auto ? '自動で記録' : x.by ? nameOf(x.by) + 'が記入' : '記入者不明';
   const edited = x.eb && x.eb !== x.by ? '・' + nameOf(x.eb) + 'が編集' : '';
   return '<li><button class="row" data-id="' + esc(x.id) + '" aria-label="' + esc(who) + '"><span class="av r ' + (x.by || '') + '">' + esc(x.by ? ini(x.by) : '?') + '</span>' +
-    '<span class="mid"><span class="memo">' + esc(x.memo || x.cat) + '</span><small><i class="dot" style="background:' + colorOf(x.cat) + '"></i>' + esc(x.cat) + (x.payer ? '・' + esc(nameOf(x.payer)) + ' 支払い' : '') + '</small><small>' + esc(who + edited) + '</small></span>' +
+    '<span class="mid"><span class="memo">' + esc(x.memo || x.cat) + (x.rc ? '<svg class="rcic" viewBox="0 0 24 24" aria-label="レシート写真あり"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>' : '') + '</span><small><i class="dot" style="background:' + colorOf(x.cat) + '"></i>' + esc(x.cat) + (x.payer ? '・' + esc(nameOf(x.payer)) + ' 支払い' : '') + '</small><small>' + esc(who + edited) + '</small></span>' +
     '<span class="v r">' + yen(x.amt) + '</span></button></li>';
 }
 const dayLabel = (d) => Number(d.slice(5, 7)) + '月' + Number(d.slice(8)) + '日（' + WD[new Date(d + 'T00:00:00').getDay()] + '）';
@@ -433,6 +435,7 @@ function renderPick() {
   $('#pickBtns').innerHTML = ['h', 'n'].map((k) => '<button type="button" data-me="' + k + '"><span class="av r ' + k + '">' + esc(ini(k)) + '</span><span class="r">' + esc(nameOf(k)) + '</span></button>').join('');
 }
 function render() {
+  if (!render.warmed) { render.warmed = true; setTimeout(() => warmAi(), 2500); } // 読み取りの準備を先に
   if (!me) return; renderHeader(); renderAdd(); renderList(); renderSum(); renderBank(); renderSet(); renderBuddy();
   moveNavInd(false);
   if (editId && !entries.some((x) => x.id === editId)) { closeEdit(); toast('開いていた記録は削除されました'); }
@@ -573,13 +576,12 @@ function openPrem() {
 function closePrem(fromBack) {
   if ($('#pbk').hidden) return;
   $('#pbk').hidden = true; $('#prem').focus({ preventScroll: true });
-  if (!fromBack && history.state && history.state.kbSheet) history.back();
+  if (!fromBack) popOwnState();
 }
 $('#prem').addEventListener('click', openPrem);
 $('#pClose').addEventListener('click', () => closePrem());
 $('#pbk').addEventListener('click', (e) => { if (e.target === e.currentTarget) closePrem(); });
 $('#pBody').addEventListener('click', (e) => { const b = e.target.closest('[data-pstep]'); if (!b) return; if (b.dataset.pstep === 'close') closePrem(); else renderPrem(b.dataset.pstep); });
-window.addEventListener('popstate', () => closePrem(true));
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#pbk').hidden) closePrem(); });
 
 // 画面を横にして縦に戻したとき、古い大きさのまま描かれることがある（Androidのアプリ内）ので、実際の大きさを測って組み直す
@@ -717,6 +719,17 @@ document.addEventListener('visibilitychange', () => (document.hidden ? wentAway(
 document.addEventListener('pause', wentAway); document.addEventListener('resume', reopened); // Androidアプリ版
 
 // ---------- 操作 ----------
+// Androidの「戻る」：いちばん上に開いている画面だけを閉じる
+// （×などで閉じたときは自分で積んだ履歴を戻すので、そのときの「戻る」は無視する）
+let skipPop = 0;
+function popOwnState() { if (history.state && (history.state.kbSheet || history.state.kbView)) { skipPop++; history.back(); } }
+window.addEventListener('popstate', () => {
+  if (skipPop) { skipPop--; return; }
+  if (!$('#rview').hidden) { $('#rview').hidden = true; return; }
+  if (!$('#pbk').hidden) { closePrem(true); return; }
+  if (!$('#mbk').hidden) { closePicker(true); return; }
+  if (!$('#ebk').hidden) closeEdit(true);
+});
 const calmMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 function show(v) {
   const was = (document.querySelector('nav button[aria-current=page]') || {}).dataset;
@@ -784,9 +797,8 @@ function openPicker() {
 function closePicker(fromBack) {
   if ($('#mbk').hidden) return;
   $('#mbk').hidden = true; $('#mlab').focus({ preventScroll: true });
-  if (!fromBack && history.state && history.state.kbSheet) history.back();
+  if (!fromBack) popOwnState();
 }
-window.addEventListener('popstate', () => closePicker(true));
 $('#mlab').addEventListener('click', openPicker);
 $('#mClose').addEventListener('click', () => closePicker());
 $('#mbk').addEventListener('click', (e) => { if (e.target === e.currentTarget) closePicker(); });
@@ -858,6 +870,25 @@ $('#pieList').addEventListener('keydown', (e) => { const p = e.target.closest('[
 
 // ---------- 記録の編集（明細からひらくシート） ----------
 let editId = null, eCat = '', ePayer = 'h', eArmed = false, eFrom = null;
+let eRc = { had: false, data: null, w: 0, h: 0, change: '', loading: false, err: false };
+function renderERc() {
+  const show = eRc.change === 'remove' ? null : eRc.data;
+  let h;
+  if (eRc.loading) h = '<p class="mu">写真を読み込み中…</p>';
+  else if (show) h = '<div class="rcrow"><img class="rcth" data-rc="view" src="data:image/jpeg;base64,' + show + '" alt="レシートの写真（タップで大きく）"><div class="rcbtns"><button type="button" class="ghost" data-rc="pick">差し替え</button><button type="button" class="ghost" data-rc="remove">外す</button></div></div>' + (eRc.change === 'add' ? '<p class="mu">「保存する」で、この写真を保存します</p>' : '');
+  else h = (eRc.err ? '<p class="mu">写真を読み込めませんでした。電波のよいところで開き直してください。</p>' : '') + (eRc.change === 'remove' ? '<p class="mu">「保存する」で、写真を外します</p>' : '') + '<button type="button" class="ghost wide" data-rc="pick">写真を追加</button>';
+  $('#eRc').innerHTML = h;
+}
+$('#eRc').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-rc]'); if (!b) return;
+  if (b.dataset.rc === 'pick') $('#eRcPick').click();
+  else if (b.dataset.rc === 'view' && eRc.data) openViewer(eRc.data);
+  else if (b.dataset.rc === 'remove') { if (eRc.had) eRc.change = 'remove'; else eRc = { ...eRc, data: null, change: '' }; renderERc(); }
+});
+$('#eRcPick').addEventListener('change', (e) => {
+  const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+  receiptForSave(f).then((r) => { eRc = { ...eRc, data: r.data, w: r.w, h: r.h, change: 'add', err: false }; renderERc(); }).catch(() => toast('写真を開けませんでした'));
+});
 const eAmt = $('#eAmt');
 const setEAmt = (v) => { eAmt.value = v ? Number(v).toLocaleString('ja-JP') : ''; };
 eAmt.addEventListener('input', () => {
@@ -874,6 +905,23 @@ function openEdit(id, from) {
   const x = entries.find((e) => e.id === id); if (!x || !db) return;
   editId = id; eCat = x.cat; ePayer = x.payer || x.by || me || 'h'; eArmed = false; eFrom = from || null;
   setEAmt(x.amt); $('#eDate').value = x.date; $('#eMemo').value = x.memo || '';
+  eRc = { had: !!x.rc, data: rcCache[id] || null, w: 0, h: 0, change: '', loading: !!x.rc && !rcCache[id], err: false };
+  renderERc();
+  if (eRc.loading) {
+    (async () => {
+      try {
+        const snap = await F.getDoc(F.doc(db, 'receipts', id));
+        if (editId !== id) return;
+        const d = snap.exists() ? snap.data() : null;
+        if (d && d.img) rcCache[id] = d.img;
+        eRc = { ...eRc, loading: false, data: (d && d.img) || null, err: !d };
+      } catch (e) {
+        if (editId !== id) return;
+        eRc = { ...eRc, loading: false, err: true };
+      }
+      renderERc();
+    })();
+  }
   $('#eWho').textContent = (x.auto ? '毎月の家賃として自動で記録' : x.by ? nameOf(x.by) + 'が記入' : '') + (x.eb && x.eb !== x.by ? '・' + nameOf(x.eb) + 'が編集' : '');
   renderEdit();
   $('#ebk').hidden = false; $('#esheet').scrollTop = 0; $('#esheet').focus({ preventScroll: true });
@@ -884,9 +932,8 @@ function closeEdit(fromBack) {
   $('#ebk').hidden = true; editId = null; eArmed = false;
   if (document.activeElement && $('#ebk').contains(document.activeElement)) document.activeElement.blur();
   if (eFrom && document.body.contains(eFrom)) eFrom.focus({ preventScroll: true });
-  if (!fromBack && history.state && history.state.kbSheet) history.back();
+  if (!fromBack) popOwnState();
 }
-window.addEventListener('popstate', () => closeEdit(true)); // Androidの「戻る」で閉じる
 $('#eClose').addEventListener('click', () => closeEdit());
 $('#eCancel').addEventListener('click', () => closeEdit());
 $('#ebk').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeEdit(); });
@@ -903,7 +950,11 @@ $('#ef').addEventListener('submit', (e) => {
   const date = /^\d{4}-\d{2}-\d{2}$/.test($('#eDate').value) ? $('#eDate').value : old.date;
   const data = { date, month: date.slice(0, 7), cat: eCat, amt: v, payer: ePayer, memo: $('#eMemo').value.trim().slice(0, 60), by: old.by || me, ts: old.ts || Date.now(), eb: me, ets: Date.now() };
   if (old.auto) data.auto = old.auto;
-  const changed = ['date', 'cat', 'amt', 'payer', 'memo'].some((k) => (old[k] || '') !== data[k]);
+  const rcChange = eRc.change, id = editId;
+  if (rcChange === 'add' || (old.rc && rcChange !== 'remove')) data.rc = true;
+  const changed = ['date', 'cat', 'amt', 'payer', 'memo'].some((k) => (old[k] || '') !== data[k]) || !!rcChange;
+  if (rcChange === 'add') saveReceipt(id, eRc, data.month);
+  if (rcChange === 'remove') { F.deleteDoc(F.doc(db, 'receipts', id)).catch(writeError); delete rcCache[id]; }
   const moved = data.month !== old.month;
   if (changed) F.setDoc(F.doc(db, 'entries', editId), data).catch(writeError);
   closeEdit();
@@ -914,8 +965,10 @@ $('#eDel').addEventListener('click', () => {
   if (!eArmed) { eArmed = true; renderEdit(); return; }
   const id = editId, old = entries.find((x) => x.id === id);
   F.deleteDoc(F.doc(db, 'entries', id)).catch(writeError);
+  const rcTimer = old && old.rc ? setTimeout(() => { F.deleteDoc(F.doc(db, 'receipts', id)).catch(() => {}); delete rcCache[id]; }, 9000) : null;
   closeEdit();
   toast('削除しました', old ? ['元に戻す', () => {
+    clearTimeout(rcTimer);
     const { id: _id, ...rest } = old; const data = { ...rest };
     Object.keys(data).forEach((k) => { if (data[k] === null || data[k] === undefined) delete data[k]; });
     F.setDoc(F.doc(db, 'entries', id), data).then(() => {}, writeError); toast('元に戻しました');
@@ -934,10 +987,16 @@ $('#f').addEventListener('submit', (e) => {
   if (!v) { toast('金額を入れてください'); amt.focus(); return; }
   const date = /^\d{4}-\d{2}-\d{2}$/.test($('#date').value) ? $('#date').value : today();
   const base = { date, month: date.slice(0, 7), cat: sel.cat, amt: v, payer, memo: $('#memo').value.trim().slice(0, 60) };
-  const ref = F.doc(F.collection(db, 'entries'));
-  F.setDoc(ref, { ...base, by: me, ts: Date.now() }).catch(writeError);
+  const ref = F.doc(F.collection(db, 'entries')), rc = pendingRc, id = rcId(ref);
+  F.setDoc(ref, { ...base, by: me, ts: Date.now(), ...(rc ? { rc: true } : {}) }).catch(writeError);
+  if (rc) saveReceipt(id, rc, base.month);
+  pendingRc = null; renderRcPend();
   amt.value = ''; $('#memo').value = ''; $('#date').value = today(); dateDefault = today();
-  toast(nameOf(payer) + ' 支払いで ' + yen(v) + ' を記録しました', ['取り消す', () => { F.deleteDoc(ref).catch(writeError); toast('取り消しました'); }]);
+  toast(nameOf(payer) + ' 支払いで ' + yen(v) + ' を記録しました' + (rc ? '（写真つき）' : ''), ['取り消す', () => {
+    F.deleteDoc(ref).catch(writeError);
+    if (rc) { F.deleteDoc(F.doc(db, 'receipts', id)).catch(() => {}); delete rcCache[id]; }
+    toast('取り消しました');
+  }]);
   ls.set('kb-cat', sel.cat);
   if (base.month !== cur) { cur = base.month; sub(); }
   render();
@@ -956,30 +1015,60 @@ $('#fixedBox').addEventListener('click', (e) => {
 });
 
 // ---------- レシートを読み取る（Gemini） ----------
-let aiModel = null;
+// 読み取りを速くするため、AIの「考える量」をいちばん少なくする（レシートの読み取りは簡単な作業なので十分）。
+// モデルが対応していない設定だったときは、ひとつ上の設定 → 設定なし の順に自動で切り替える
+const THINK_STEPS = ['MINIMAL', 'LOW', ''];
+let aiModel = null, aiMods = null, aiCore = null, appCheck = null;
+let thinkStep = (() => { const v = ls.get('kb-think'); return v === 'none' ? 2 : Math.max(0, THINK_STEPS.indexOf(v || 'MINIMAL')); })();
 async function getAiModel() {
   if (aiModel) return aiModel;
   if (!SITE_KEY || /ここに/.test(SITE_KEY)) { const e = new Error('no-site-key'); e.code = 'kb/no-site-key'; throw e; }
-  const [mAc, mAi] = await Promise.all([import(GS('firebase-app-check')), import(GS('firebase-ai'))]);
-  mAc.initializeAppCheck(fbApp, { provider: new mAc.ReCaptchaV3Provider(SITE_KEY), isTokenAutoRefreshEnabled: true });
-  const ai = mAi.getAI(fbApp, { backend: new mAi.GoogleAIBackend() });
-  aiModel = mAi.getGenerativeModel(ai, { model: AI_MODEL, generationConfig: { responseMimeType: 'application/json', temperature: 0 } });
+  if (!aiMods) {
+    const [mAc, mAi] = await Promise.all([import(GS('firebase-app-check')), import(GS('firebase-ai'))]);
+    appCheck = mAc.initializeAppCheck(fbApp, { provider: new mAc.ReCaptchaV3Provider(SITE_KEY), isTokenAutoRefreshEnabled: true });
+    aiCore = mAi.getAI(fbApp, { backend: new mAi.GoogleAIBackend() });
+    aiMods = { mAc, mAi };
+  }
+  const lvl = THINK_STEPS[thinkStep], { mAi } = aiMods;
+  const generationConfig = { responseMimeType: 'application/json', temperature: 0 };
+  if (lvl) generationConfig.thinkingConfig = { thinkingLevel: (mAi.ThinkingLevel && mAi.ThinkingLevel[lvl]) || lvl };
+  aiModel = mAi.getGenerativeModel(aiCore, { model: AI_MODEL, generationConfig });
   return aiModel;
 }
+// アプリを開いて少ししたら、読み取りの準備（部品の読み込みと App Check の確認）を先にすませておく
+let aiWarm = false;
+function warmAi() {
+  if (aiWarm || !fbApp || !SITE_KEY || /ここに/.test(SITE_KEY)) return;
+  aiWarm = true;
+  getAiModel().then(() => aiMods.mAc.getToken(appCheck)).catch(() => { aiWarm = false; });
+}
 
-function shrinkImage(file) {
+// 写真を、長い辺 maxSide・画素数 maxPixels までに小さくして JPEG（base64）にする
+function imageToJpeg(file, maxSide, maxPixels, quality) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file), img = new Image();
     img.onload = () => {
-      const max = 1600, k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
-      const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      const W = img.naturalWidth, H = img.naturalHeight, k = Math.min(1, maxSide / Math.max(W, H), Math.sqrt(maxPixels / (W * H)));
+      const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(W * k)); c.height = Math.max(1, Math.round(H * k));
       const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
-      resolve(c.toDataURL('image/jpeg', 0.82).split(',')[1]);
+      resolve({ data: c.toDataURL('image/jpeg', quality).split(',')[1], w: c.width, h: c.height });
     };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image')); };
     img.src = url;
   });
+}
+// AIに送る写真（約120万画素まで。細長いレシートでも幅が細くなりすぎないように）
+const shrinkImage = (file) => imageToJpeg(file, 1600, 1.2e6, 0.8).then((r) => r.data);
+// 保存する写真（文字が読める大きさで、1枚あたり400KBくらいまで）
+async function receiptForSave(file) {
+  let side = 1400, q = 0.62, r = null;
+  for (let i = 0; i < 5; i++) {
+    r = await imageToJpeg(file, side, 0.9e6, q);
+    if (r.data.length < 550000) return r;
+    q = Math.max(0.35, q - 0.08); side = Math.round(side * 0.85);
+  }
+  return r;
 }
 
 function receiptPrompt() {
@@ -1012,8 +1101,19 @@ async function readReceipt(file) {
   if (!file || !fbApp) return;
   const box = $('#ocr'); box.classList.add('busy'); $('#ocrState').textContent = 'レシートを読み取っています…';
   try {
-    const [data, model] = await Promise.all([shrinkImage(file), getAiModel()]);
-    const res = await model.generateContent([receiptPrompt(), { inlineData: { data, mimeType: 'image/jpeg' } }]);
+    const [data] = await Promise.all([shrinkImage(file), getAiModel()]);
+    const parts = [receiptPrompt(), { inlineData: { data, mimeType: 'image/jpeg' } }];
+    let res;
+    for (;;) {
+      try { res = await aiModel.generateContent(parts); break; } catch (e) {
+        // 「考える量」の設定にモデルが対応していないときだけ、設定をゆるめてやり直す
+        const m = String((e && (e.message || e.code)) || '');
+        if (thinkStep < THINK_STEPS.length - 1 && /thinking|invalid[_ -]?argument|\b400\b/i.test(m)) {
+          thinkStep++; ls.set('kb-think', THINK_STEPS[thinkStep] || 'none'); aiModel = null; await getAiModel(); continue;
+        }
+        throw e;
+      }
+    }
     const r = parseReceipt(res.response.text());
     if (!r.total) { toast('合計金額を読み取れませんでした。もう一度撮るか、手で入力してください', null, 5000); return; }
     setAmt(r.total);
@@ -1035,8 +1135,42 @@ async function readReceipt(file) {
   }
 }
 ['#ocrCam', '#ocrPick'].forEach((id) => {
-  $(id).addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; readReceipt(f); });
+  $(id).addEventListener('change', (e) => {
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+    readReceipt(f);
+    receiptForSave(f).then((r) => { pendingRc = r; renderRcPend(); }).catch(() => {});
+  });
 });
+
+// ---------- レシートの写真（Firestoreの receipts/{記録のID} に保存） ----------
+let pendingRc = null; // 記録画面で、次に記録するときに一緒に保存する写真
+const rcCache = {};   // 一度見た写真は読み直さない
+const rcId = (ref) => ref.id || String(ref.path || '').split('/').pop();
+function renderRcPend() {
+  $('#rcPend').hidden = !pendingRc;
+  if (pendingRc) $('#rcThumb').src = 'data:image/jpeg;base64,' + pendingRc.data;
+}
+$('#rcDrop').addEventListener('click', () => { pendingRc = null; renderRcPend(); toast('写真は保存しません'); });
+$('#rcThumb').addEventListener('click', () => { if (pendingRc) openViewer(pendingRc.data); });
+function saveReceipt(id, r, month) {
+  rcCache[id] = r.data;
+  return F.setDoc(F.doc(db, 'receipts', id), { img: r.data, w: r.w || 0, h: r.h || 0, month, by: me, ts: Date.now() }).catch(writeError);
+}
+
+// 写真を大きく見る（タップで拡大・もう一度タップで戻す）
+function openViewer(data) {
+  $('#rvImg').src = 'data:image/jpeg;base64,' + data;
+  const v = $('#rview'); v.classList.remove('zoom'); v.hidden = false; $('#rvBox').scrollTo(0, 0); $('#rvClose').focus({ preventScroll: true });
+  try { history.pushState({ kbView: 1 }, ''); } catch (_) { /* 戻るで閉じられないだけ */ }
+}
+function closeViewer() {
+  if ($('#rview').hidden) return;
+  $('#rview').hidden = true;
+  popOwnState();
+}
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#rview').hidden) { e.stopImmediatePropagation(); closeViewer(); } }, true);
+$('#rvClose').addEventListener('click', closeViewer);
+$('#rvImg').addEventListener('click', () => $('#rview').classList.toggle('zoom'));
 
 // ---------- Excelに書き出す ----------
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
