@@ -8,6 +8,7 @@ const { firebaseConfig, MEMBERS } = CONFIG;
 const APP_NAME = '桃nuts+';
 // バージョン履歴（新しい順）。更新したらいちばん上に足す
 const VERSIONS = [
+  ['1.13.1', '2026/12/04', ['読み取りに失敗したとき、原因（番号つき）が分かるように', '横にして縦に戻したときの画面の縮みをさらに対策']],
   ['1.13.0', '2026/12/04', ['読み取ったレシートの写真を保存して、明細から見られるように', '編集画面で写真の追加・差し替え・外すができるように']],
   ['1.12.1', '2026/12/04', ['レシートの読み取りを速く（AIの考える量を最小に・送る写真を軽く・準備を先にすませる）']],
   ['1.12.0', '2026/12/02', ['横にして縦に戻したとき、画面の比率がくずれるのを修正', 'プレミアムプランをタップするとポップアップが出るように（退会も…）']],
@@ -592,7 +593,17 @@ function fitViewport() {
   moveNavInd(false); alignPrem();
 }
 let fitTimers = [];
-function refit() { fitTimers.forEach(clearTimeout); fitViewport(); fitTimers = [80, 300, 700].map((ms) => setTimeout(fitViewport, ms)); }
+const vpMeta = document.querySelector('meta[name=viewport]'), VP = vpMeta ? vpMeta.getAttribute('content') : '';
+function resetViewport() {
+  if (!vpMeta) return;
+  vpMeta.setAttribute('content', VP + ',maximum-scale=1');
+  setTimeout(() => { vpMeta.setAttribute('content', VP); fitViewport(); }, 350);
+}
+function refit(e) {
+  fitTimers.forEach(clearTimeout); fitViewport();
+  if (e && e.type !== 'resize') resetViewport(); // 回転したときだけ
+  fitTimers = [80, 300, 700, 1200].map((ms) => setTimeout(fitViewport, ms));
+}
 window.addEventListener('resize', refit);
 window.addEventListener('orientationchange', refit);
 if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', refit);
@@ -1103,12 +1114,14 @@ async function readReceipt(file) {
   try {
     const [data] = await Promise.all([shrinkImage(file), getAiModel()]);
     const parts = [receiptPrompt(), { inlineData: { data, mimeType: 'image/jpeg' } }];
-    let res;
+    let res, retried = false;
     for (;;) {
       try { res = await aiModel.generateContent(parts); break; } catch (e) {
+        // Google側が混んでいる（500番台）ときは、少し待って1回だけやり直す
+        if (!retried && /\[5\d\d\b/.test(String((e && e.message) || ''))) { retried = true; await new Promise((r) => setTimeout(r, 1500)); continue; }
         // 「考える量」の設定にモデルが対応していないときだけ、設定をゆるめてやり直す
-        const m = String((e && (e.message || e.code)) || '');
-        if (thinkStep < THINK_STEPS.length - 1 && /thinking|invalid[_ -]?argument|\b400\b/i.test(m)) {
+        const m = String((e && e.message) || '') + ' ' + String((e && e.code) || '');
+        if (thinkStep < THINK_STEPS.length - 1 && /thinking|invalid[_ -]?argument|\[400\b|\b400\b/i.test(m)) {
           thinkStep++; ls.set('kb-think', THINK_STEPS[thinkStep] || 'none'); aiModel = null; await getAiModel(); continue;
         }
         throw e;
@@ -1122,14 +1135,19 @@ async function readReceipt(file) {
     if (r.store && !$('#memo').value.trim()) $('#memo').value = r.store;
     toast('読み取りました。内容を確かめて、支払った人のボタンを押してください', null, 5000);
   } catch (err) {
-    const msg = String((err && (err.code || err.message)) || '');
+    console.error(err);
+    const text = String((err && err.message) || '') + ' ' + String((err && err.code) || '');
+    const st = (text.match(/\[(\d{3})\b/) || [])[1] || '';
+    const why = (text.split(']').slice(1).join(']').trim() || String((err && err.code) || text)).replace(/\s*\(AI\/[^)]*\)/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
     toast(
-      /no-site-key/.test(msg) ? 'config.js にreCAPTCHAのサイトキーが入っていません' :
-      /app-check|appCheck|attestation|recaptcha/i.test(msg) ? 'アプリの確認（App Check）に失敗しました。手順書1-6を確かめてください' :
-      /429|quota|exhausted|RESOURCE/i.test(msg) ? '今日の読み取り回数の上限に達しました。時間をおいてどうぞ' :
-      /image/.test(msg) ? '写真を開けませんでした' :
-      /JSON|Unexpected|token/i.test(msg) ? 'うまく読み取れませんでした。もう一度撮ってみてください' :
-      '読み取れませんでした（' + msg.slice(0, 40) + '）', null, 5000);
+      /no-site-key/.test(text) ? 'config.js にreCAPTCHAのサイトキーが入っていません' :
+      st === '429' || /quota|exhausted|RESOURCE_EXHAUSTED/i.test(text) ? '読み取りの回数が無料の上限に達しました。しばらく（長いときは翌日まで）待ってからどうぞ（429）' :
+      st === '401' || /app.?check|attestation|recaptcha/i.test(text) ? 'アプリの確認（App Check）に失敗しました（' + (st || 'App Check') + '）' :
+      st === '403' ? 'Firebaseで読み取りが許可されていません（403）：' + why :
+      /Failed to fetch|NetworkError|network|timeout|aborted/i.test(text) && !st ? '通信できませんでした。電波のよいところでもう一度どうぞ' :
+      /^image\b/.test(String(err && err.message)) ? '写真を開けませんでした' :
+      /JSON|Unexpected token/i.test(text) && !st ? 'うまく読み取れませんでした。もう一度撮ってみてください' :
+      '読み取れませんでした（' + (st ? st + '：' : '') + why + '）', null, 9000);
   } finally {
     box.classList.remove('busy'); $('#ocrState').textContent = '';
   }
