@@ -27,6 +27,9 @@
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
 button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea,select,[contenteditable]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+img{-webkit-user-drag:none}
 button:focus-visible,input:focus-visible{outline:3px solid var(--h);outline-offset:2px}
 [hidden]{display:none !important}
 .r{font-family:"M PLUS Rounded 1c","Noto Sans JP",sans-serif;font-weight:800}
@@ -34,7 +37,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--h);outline-offs
 .center{align-items:center;justify-content:center;text-align:center;padding:24px max(20px,env(safe-area-inset-left,0px))}
 .logo{width:84px;height:84px;border-radius:22px;background:url(icons/icon-192.png) center/cover;margin-bottom:14px}
 .msg{max-width:420px;font-size:15px}
-.msg code{font-size:13px;background:var(--tint);padding:2px 6px;border-radius:6px;overflow-wrap:anywhere;user-select:all}
+.msg code{font-size:13px;background:var(--tint);padding:2px 6px;border-radius:6px;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all;-webkit-touch-callout:default}
 :root{--sat:max(env(safe-area-inset-top,0px),var(--safe-area-inset-top,0px));--sab:max(env(safe-area-inset-bottom,0px),var(--safe-area-inset-bottom,0px))}
 header{background:var(--head);color:var(--onAccent);padding:calc(10px + var(--sat)) max(16px,env(safe-area-inset-right,0px)) 18px max(16px,env(safe-area-inset-left,0px))}
 .hin{max-width:560px;margin:0 auto;width:100%}
@@ -274,6 +277,16 @@ a{color:var(--accentText)}
 .viewer.zoom .rvbox{display:block}
 .viewer.zoom img{max-width:none;max-height:none;width:220%;cursor:zoom-out}
 .viewer .vx{position:fixed;top:calc(8px + var(--sat));right:8px;z-index:2;color:#fff;background:rgba(0,0,0,.4)}
+.cmsg{white-space:pre-line;font-weight:500;font-size:15px;color:var(--mute)}
+.svp{margin:2px 0 10px}
+.svp button{padding:0 14px}
+.svrange{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.svrange label{display:grid;gap:4px;font-size:13px;color:var(--mute);font-weight:600}
+.svsum .per{font-size:13px;color:var(--mute);font-weight:600}
+.mlist .mv.plus{color:light-dark(#1f9a8a,#5fe0cf)}
+.mlist .mv.minus{color:var(--danger)}
+.trchart .bp{fill:#7fd8cf}.trchart .bn{fill:#f7a3b1}
+.trchart .zl{stroke:var(--mute);stroke-width:1}
 .exp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .exp .ghost{min-height:48px}
 .exp .ghost:disabled{opacity:.5}
@@ -442,6 +455,19 @@ nav .nfab:focus-visible .fab{outline:3px solid var(--h);outline-offset:3px}
       <h2 class="r" id="balTitle">収支</h2>
       <div id="bal"></div>
       <p class="fine">貯まった額は「毎月の入金 − その月に記録した支出の合計」です。記録した支出は、すべて共同口座から出たものとして計算しています。「入金」を押すと内訳が出ます。入金額は設定の「毎月の入金」で変えられます。</p>
+      <h2 class="r">貯まった額の合計</h2>
+      <div class="filter svp" id="svPeriod" role="group" aria-label="期間"></div>
+      <div class="svrange" id="svRange" hidden>
+        <label><span>から</span><input class="t" type="month" id="svFrom"></label>
+        <label><span>まで</span><input class="t" type="month" id="svTo"></label>
+      </div>
+      <p class="fine" id="svState" hidden></p>
+      <div id="svBody">
+        <div id="svSum"></div>
+        <div class="trchart" id="svChart"></div>
+        <h2 class="r">月ごとの貯まった額</h2>
+        <ul class="mlist" id="svList"></ul>
+      </div>
     </section>
     <section class="pane" id="v-set" hidden>
       <h2 class="r">月の目安</h2>
@@ -537,6 +563,14 @@ nav .nfab:focus-visible .fab{outline:3px solid var(--h);outline-offset:3px}
 <div class="viewer" id="rview" hidden role="dialog" aria-modal="true" aria-label="レシートの写真">
   <button class="x vx" id="rvClose" type="button" aria-label="閉じる">×</button>
   <div class="rvbox" id="rvBox"><img id="rvImg" alt="レシートの写真（タップで拡大）"></div>
+</div>
+
+<div class="modal-back" id="cbk" hidden>
+  <section class="modal" id="cmodal" role="alertdialog" aria-modal="true" aria-labelledby="cTitle" aria-describedby="cMsg" tabindex="-1">
+    <h2 id="cTitle" class="r"></h2>
+    <p class="pmsg cmsg" id="cMsg"></p>
+    <div class="pbtns"><button class="ghost" type="button" id="cNo">やめる</button><button class="btn-quit" type="button" id="cYes">削除する</button></div>
+  </section>
 </div>
 
 <div class="toast off" id="toast" role="status"><span id="tmsg"></span><button id="tbtn" type="button" hidden></button></div>

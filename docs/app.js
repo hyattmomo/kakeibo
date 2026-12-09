@@ -8,6 +8,8 @@ const { firebaseConfig, MEMBERS } = CONFIG;
 const APP_NAME = '桃nuts+';
 // バージョン履歴（新しい順）。更新したらいちばん上に足す
 const VERSIONS = [
+  ['1.14.1', '2026/12/05', ['文字を長押ししても、選択やコピーが出ないように（入力欄はそのまま）']],
+  ['1.14.0', '2026/12/05', ['記録の削除を、ポップアップで確認するように', '収支に「貯まった額の合計」（期間をえらんで合計・月ごとのグラフと累計）']],
   ['1.13.1', '2026/12/04', ['読み取りに失敗したとき、原因（番号つき）が分かるように', '横にして縦に戻したときの画面の縮みをさらに対策']],
   ['1.13.0', '2026/12/04', ['読み取ったレシートの写真を保存して、明細から見られるように', '編集画面で写真の追加・差し替え・外すができるように']],
   ['1.12.1', '2026/12/04', ['レシートの読み取りを速く（AIの考える量を最小に・送る写真を軽く・準備を先にすませる）']],
@@ -491,6 +493,7 @@ const planFor = (m) => { let r = null; depPlans.forEach((p) => { if (p.from <= m
 
 function renderBank() {
   if (!me) return;
+  renderSavings();
   const d = planFor(cur), mo = Number(cur.slice(5, 7));
   const out = sumOf(monthEntries(cur)), inn = depSum(d), left = inn - out;
   $('#balTitle').textContent = mo + '月の収支';
@@ -516,6 +519,87 @@ $('#bal').addEventListener('click', (e) => {
   if (!e.target.closest('[data-goset]')) return;
   show('set'); const t = $('#depSet'); if (t) t.scrollIntoView({ block: 'start' });
 });
+
+// これまでに貯まった額（期間を選んで合計。毎月の入金を設定した月から）
+const SV_PERIODS = [['all', 'すべて'], ['y', '今年'], ['py', '去年'], ['12', '直近12か月'], ['custom', '期間を指定']];
+let svPeriod = ls.get('kb-svp') || 'all', svData = { key: '', list: [], at: 0, loading: false, err: false };
+if (!SV_PERIODS.some((p) => p[0] === svPeriod)) svPeriod = 'all';
+function svRangeOf() {
+  const tm = today().slice(0, 7), y = Number(tm.slice(0, 4)), first = depPlans.length ? depPlans[0].from : tm;
+  let from, to;
+  if (svPeriod === 'y') { from = y + '-01'; to = tm; }
+  else if (svPeriod === 'py') { from = (y - 1) + '-01'; to = (y - 1) + '-12'; }
+  else if (svPeriod === '12') { from = addM(tm, -11); to = tm; }
+  else if (svPeriod === 'custom') { from = $('#svFrom').value || first; to = $('#svTo').value || tm; if (from > to) [from, to] = [to, from]; }
+  else { from = first; to = tm; }
+  if (to > tm) to = tm;
+  return { from, to, tm };
+}
+async function loadSavings(from, to) {
+  const key = from + '|' + to;
+  if (!db || !F || svData.loading || (svData.key === key && Date.now() - svData.at < 5 * 60 * 1000)) return;
+  svData = { ...svData, loading: true, err: false }; renderSavings();
+  try {
+    const snap = await F.getDocs(F.query(F.collection(db, 'entries'), F.where('month', '>=', from), F.where('month', '<=', to)));
+    svData = { key, list: snap.docs.map(clean).filter((x) => x && x.month >= from && x.month <= to), at: Date.now(), loading: false, err: false };
+  } catch (e) { console.error(e); svData = { ...svData, loading: false, err: true }; }
+  renderSavings();
+}
+function renderSavings() {
+  if (!me) return;
+  $('#svPeriod').innerHTML = SV_PERIODS.map(([k, l]) => '<button type="button" data-svp="' + k + '" aria-pressed="' + (k === svPeriod) + '">' + l + '</button>').join('');
+  $('#svRange').hidden = svPeriod !== 'custom';
+  if (!depPlans.length) {
+    $('#svState').hidden = false; $('#svState').textContent = '設定の「毎月の入金」を入れると、貯まった額の合計が出ます。'; $('#svBody').hidden = true; return;
+  }
+  const { from, to, tm } = svRangeOf();
+  if (svPeriod === 'custom') { if (!$('#svFrom').value) $('#svFrom').value = from; if (!$('#svTo').value) $('#svTo').value = to; }
+  const key = from + '|' + to;
+  if (!$('#v-bank').hidden && (svData.key !== key || Date.now() - svData.at > 5 * 60 * 1000) && !svData.loading) loadSavings(from, to);
+  if (svData.key !== key || svData.loading) {
+    $('#svState').hidden = false; $('#svState').textContent = svData.err ? '読み込めませんでした。電波のよいところで開き直してください。' : '読み込み中…'; $('#svBody').hidden = true; return;
+  }
+  // いま見ている月と前の月は、リアルタイムの記録を使う
+  const live = addM(cur, -1), list = svData.list.filter((x) => x.month < live || x.month > cur).concat(entries.filter((x) => x.month >= from && x.month <= to));
+  const by = {}; list.forEach((x) => { by[x.month] = (by[x.month] || 0) + x.amt; });
+  const months = []; for (let m = from; m <= to; m = addM(m, 1)) { const inn = depSum(planFor(m)); if (inn) months.push({ m, inn, out: by[m] || 0 }); }
+  if (!months.length) {
+    $('#svState').hidden = false; $('#svState').textContent = 'この期間は、毎月の入金を設定する前の月だけです。'; $('#svBody').hidden = true; return;
+  }
+  $('#svState').hidden = true; $('#svBody').hidden = false;
+  let acc = 0; months.forEach((x) => { x.left = x.inn - x.out; acc += x.left; x.acc = acc; });
+  const T = acc, I = months.reduce((s, x) => s + x.inn, 0), O = months.reduce((s, x) => s + x.out, 0);
+  const lab = (m) => Number(m.slice(0, 4)) + '年' + Number(m.slice(5, 7)) + '月';
+  const sign = (v) => (v < 0 ? '−' : '') + yen(Math.abs(v));
+  const skipped = from < months[0].m;
+  $('#svSum').innerHTML = '<div class="bal-card svsum"><div class="bal-main"><small class="per">' + lab(months[0].m) + (months.length > 1 ? '〜' + lab(months[months.length - 1].m) : '') + '（' + months.length + 'か月）</small><small>貯まった額の合計</small><b class="r ' + (T >= 0 ? 'plus' : 'minus') + '">' + sign(T) + '</b></div>' +
+    '<div class="bal-rows"><div class="rowline"><span>入金の合計</span><b>' + yen(I) + '</b></div><div class="rowline"><span>出金の合計</span><b>−' + yen(O) + '</b></div><div class="rowline"><span>1か月あたり</span><b>' + sign(T / months.length) + '</b></div></div>' +
+    ((months.some((x) => x.m === tm) || skipped) ? '<p class="fine" style="margin:8px 0 0">' + (months.some((x) => x.m === tm) ? '今月は途中までの金額です。' : '') + (skipped ? '毎月の入金を設定する前の月は入っていません。' : '') + '</p>' : '') + '</div>';
+  // 棒グラフ（プラスは水色、マイナスはピンク）
+  // 0の線は、プラスとマイナスの大きさの割合で決める（マイナスが小さい月だけなら、線は下のほう）
+  const show = months.slice(-24), pos = Math.max(0, ...show.map((x) => x.left)), neg = Math.max(0, ...show.map((x) => -x.left)), span = Math.max(1, pos + neg);
+  const W = 340, H = 150, L = 36, B = 20, T0 = 12, bw = (W - L) / show.length, plotH = H - T0 - B;
+  const zeroY = T0 + plotH * (pos / span), scale = plotH / span;
+  let g = '<line x1="' + L + '" x2="' + W + '" y1="' + zeroY.toFixed(1) + '" y2="' + zeroY.toFixed(1) + '" class="zl"/>' +
+    (pos ? '<text x="' + (L - 4) + '" y="' + (T0 + 4) + '" class="yl">' + shortYen(pos) + '</text>' : '') +
+    '<text x="' + (L - 4) + '" y="' + (zeroY + 3.5).toFixed(1) + '" class="yl">0</text>' +
+    (neg && H - B - zeroY >= 14 ? '<text x="' + (L - 4) + '" y="' + (H - B) + '" class="yl">−' + shortYen(neg) + '</text>' : ''); // 0の線に近すぎるときは出さない
+  const step = Math.ceil(show.length / 12);
+  show.forEach((x, i) => {
+    const h = Math.abs(x.left) * scale, x0 = L + i * bw + bw * 0.18, w = Math.max(2, bw * 0.64);
+    g += '<g class="bar" data-svm="' + x.m + '"><rect x="' + (L + i * bw).toFixed(1) + '" y="' + T0 + '" width="' + bw.toFixed(1) + '" height="' + (H - T0) + '" fill="transparent"/>' +
+      (h ? '<rect x="' + x0.toFixed(1) + '" y="' + (x.left >= 0 ? zeroY - h : zeroY).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" class="' + (x.left >= 0 ? 'bp' : 'bn') + '"/>' : '') +
+      (i % step === 0 || i === show.length - 1 ? '<text x="' + (L + i * bw + bw / 2).toFixed(1) + '" y="' + (H - 5) + '" class="xl">' + Number(x.m.slice(5, 7)) + '</text>' : '') + '</g>';
+  });
+  $('#svChart').innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="月ごとの貯まった額の棒グラフ">' + g + '</svg>' + (months.length > 24 ? '<p class="fine" style="margin:4px 0 0">グラフは最後の24か月分です。</p>' : '');
+  $('#svList').innerHTML = months.slice().reverse().map((x) => '<li><button type="button" data-svm="' + x.m + '"><span class="mn">' + lab(x.m) + (x.m === tm ? '<small>途中</small>' : '') + '</span><span class="mv r ' + (x.left >= 0 ? 'plus' : 'minus') + '">' + (x.left >= 0 ? '+' : '') + sign(x.left) + '</span><span class="md">入金 ' + yen(x.inn) + '・出金 ' + yen(x.out) + '・累計 ' + sign(x.acc) + '</span></button></li>').join('');
+}
+$('#svPeriod').addEventListener('click', (e) => { const b = e.target.closest('[data-svp]'); if (!b || b.dataset.svp === svPeriod) return; svPeriod = b.dataset.svp; ls.set('kb-svp', svPeriod); renderSavings(); });
+['#svFrom', '#svTo'].forEach((id) => $(id).addEventListener('change', renderSavings));
+['#svChart', '#svList'].forEach((id) => $(id).addEventListener('click', (e) => {
+  const b = e.target.closest('[data-svm]'); if (!b) return;
+  setMonth(b.dataset.svm); $('#main').scrollTo({ top: 0, behavior: calmMotion() ? 'auto' : 'smooth' });
+}));
 
 // 設定の「毎月の入金」
 function readDepForm() {
@@ -732,11 +816,37 @@ document.addEventListener('pause', wentAway); document.addEventListener('resume'
 // ---------- 操作 ----------
 // Androidの「戻る」：いちばん上に開いている画面だけを閉じる
 // （×などで閉じたときは自分で積んだ履歴を戻すので、そのときの「戻る」は無視する）
+// 長押しで出るコピー等のメニューを止める（入力欄は除く）
+document.addEventListener('contextmenu', e => {
+  if (!e.target.closest || !e.target.closest('input,textarea,select,[contenteditable],.msg code')) e.preventDefault();
+});
+
 let skipPop = 0;
+// 確認のポップアップ（「やめる」「外側」「戻る」「Esc」は false）
+let confirmResolve = null;
+function askConfirm({ title, msg, yes = 'OK', no = 'やめる' }) {
+  if (confirmResolve) confirmResolve(false);
+  return new Promise((res) => {
+    confirmResolve = res;
+    $('#cTitle').textContent = title; $('#cMsg').textContent = msg || ''; $('#cYes').textContent = yes; $('#cNo').textContent = no;
+    $('#cbk').hidden = false; $('#cNo').focus({ preventScroll: true });
+    if ($('#cmodal').animate && !calmMotion()) $('#cmodal').animate([{ opacity: 0, transform: 'scale(.92)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.3,1.3,.5,1)' });
+  });
+}
+function closeConfirm(ok) {
+  if ($('#cbk').hidden) return;
+  $('#cbk').hidden = true; const r = confirmResolve; confirmResolve = null; if (r) r(!!ok);
+}
+$('#cYes').addEventListener('click', () => closeConfirm(true));
+$('#cNo').addEventListener('click', () => closeConfirm(false));
+$('#cbk').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeConfirm(false); });
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#cbk').hidden) { e.stopImmediatePropagation(); closeConfirm(false); } }, true);
 function popOwnState() { if (history.state && (history.state.kbSheet || history.state.kbView)) { skipPop++; history.back(); } }
 window.addEventListener('popstate', () => {
   if (skipPop) { skipPop--; return; }
   if (!$('#rview').hidden) { $('#rview').hidden = true; return; }
+  // 確認のポップアップは自分では履歴を積まないので、「戻る」で消えた下の画面の分を積み直す
+  if (!$('#cbk').hidden) { closeConfirm(false); try { history.pushState({ kbSheet: 1 }, ''); } catch (_) { /* なにもしない */ } return; }
   if (!$('#pbk').hidden) { closePrem(true); return; }
   if (!$('#mbk').hidden) { closePicker(true); return; }
   if (!$('#ebk').hidden) closeEdit(true);
@@ -746,6 +856,7 @@ function show(v) {
   const was = (document.querySelector('nav button[aria-current=page]') || {}).dataset;
   ['add', 'list', 'sum', 'bank', 'set'].forEach((k) => { $('#v-' + k).hidden = k !== v; });
   if (v === 'sum' && me) renderSum();
+  if (v === 'bank' && me) renderBank();
   document.querySelectorAll('nav button').forEach((b) => { if (b.dataset.v === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   $('#main').scrollTop = 0;
   moveNavInd(true);
@@ -910,7 +1021,7 @@ function renderEdit() {
   const cats = CATS.includes(eCat) ? CATS : CATS.concat([eCat]);
   $('#eCats').innerHTML = cats.map((c) => '<button type="button" class="chip" data-cat="' + esc(c) + '" aria-pressed="' + (c === eCat) + '">' + esc(c) + '</button>').join('');
   document.querySelectorAll('#ePay [data-p]').forEach((b) => { b.textContent = nameOf(b.dataset.p); b.setAttribute('aria-checked', String(b.dataset.p === ePayer)); });
-  const d = $('#eDel'); d.classList.toggle('armed', eArmed); d.textContent = eArmed ? '本当に削除する' : 'この記録を削除';
+  const d = $('#eDel'); d.classList.remove('armed'); d.textContent = 'この記録を削除';
 }
 function openEdit(id, from) {
   const x = entries.find((e) => e.id === id); if (!x || !db) return;
@@ -971,10 +1082,15 @@ $('#ef').addEventListener('submit', (e) => {
   closeEdit();
   toast(!changed ? '変更はありませんでした' : moved ? '保存しました（' + Number(date.slice(5, 7)) + '月に移動）' : '保存しました');
 });
-$('#eDel').addEventListener('click', () => {
+$('#eDel').addEventListener('click', async () => {
   if (!editId || !db) return;
-  if (!eArmed) { eArmed = true; renderEdit(); return; }
   const id = editId, old = entries.find((x) => x.id === id);
+  const ok = await askConfirm({
+    title: 'この記録を削除しますか？',
+    msg: (old ? old.cat + '　' + yen(old.amt) + (old.memo ? '（' + old.memo + '）' : '') : '') + (old && old.rc ? '\nレシートの写真も一緒に消えます。' : ''),
+    yes: '削除する',
+  });
+  if (!ok || editId !== id) return;
   F.deleteDoc(F.doc(db, 'entries', id)).catch(writeError);
   const rcTimer = old && old.rc ? setTimeout(() => { F.deleteDoc(F.doc(db, 'receipts', id)).catch(() => {}); delete rcCache[id]; }, 9000) : null;
   closeEdit();
