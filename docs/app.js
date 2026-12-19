@@ -8,6 +8,9 @@ const { firebaseConfig, MEMBERS } = CONFIG;
 const APP_NAME = '桃nuts+';
 // バージョン履歴（新しい順）。更新したらいちばん上に足す
 const VERSIONS = [
+  ['2.0.2', '2026/12/19', [
+    '記録ページの電卓のキーを、画面の空いているぶん大きく（キャラクターの上下のすき間も詰めた）',
+  ]],
   ['2.0.1', '2026/12/19', [
     '記録したときのお祝いの文字を、太いゴシック体でポンと弾む動きに',
     'お祝いの言葉が記録するたびに変わるように（たまにレアな言葉も）',
@@ -682,8 +685,17 @@ function fitViewport() {
   const r = document.documentElement;
   r.style.setProperty('--app-w', window.innerWidth + 'px');
   r.style.setProperty('--app-h', window.innerHeight + 'px');
-  moveNavInd(false); setHdH(); lcdFit();
+  moveNavInd(false); setHdH(); lcdFit(); kpFit();
 }
+// 電卓のキーが高くなったぶん、文字も少し大きくする
+function kpFit() {
+  const kp = $('#kp'), k = kp && kp.querySelector('[data-k="7"]');
+  if (!k || !k.offsetHeight) return;
+  const h = k.offsetHeight;
+  kp.style.setProperty('--kf', Math.max(20, Math.min(26, Math.round(h * 0.4))) + 'px');
+  kp.style.setProperty('--kfs', Math.max(16, Math.min(19, Math.round(h * 0.3))) + 'px');
+}
+if (window.ResizeObserver) new ResizeObserver(() => kpFit()).observe($('#kp'));
 let fitTimers = [];
 const vpMeta = document.querySelector('meta[name=viewport]'), VP = vpMeta ? vpMeta.getAttribute('content') : '';
 function resetViewport() {
@@ -866,7 +878,7 @@ function show(v) {
   ['add', 'list', 'sum', 'bank', 'set'].forEach((k) => { $('#v-' + k).hidden = k !== v; });
   if (v === 'sum' && me) renderSum();
   if (v === 'bank' && me) renderBank();
-  if (v === 'add') requestAnimationFrame(() => { setHdH(); lcdFit(); if (drumReady) drumPaint(); });
+  if (v === 'add') requestAnimationFrame(() => { setHdH(); lcdFit(); kpFit(); if (drumReady) drumPaint(); });
   document.querySelectorAll('nav button').forEach((b) => { if (b.dataset.v === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   $('#main').scrollTop = 0;
   moveNavInd(true);

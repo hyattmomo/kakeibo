@@ -372,14 +372,19 @@ nav .nfab:focus-visible .fab{outline:3px solid var(--h);outline-offset:3px}
 .lrow .c>*{position:absolute;left:.03em;bottom:-.05em;width:.085em;height:.2em;border-radius:1px;transform:skewX(-9deg)}
 .lrow .c i{background:rgba(36,48,36,.09)}
 .lrow .c b{background:#243024}
-.kp{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;background:#efefef;border-radius:14px;padding:8px 8px 11px;margin-top:10px}
-.kp button{height:48px;border:0;border-radius:10px;background:#fff;box-shadow:0 3px 0 #d6d6d6;font:700 20px "Noto Sans JP",sans-serif;color:#444;padding:0;white-space:nowrap;touch-action:manipulation}
+.kp{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(4,minmax(48px,1fr));gap:7px;background:#efefef;border-radius:14px;padding:8px 8px 11px;margin-top:10px}
+.kp button{height:auto;min-height:48px;border:0;border-radius:10px;background:#fff;box-shadow:0 3px 0 #d6d6d6;font:700 var(--kf,20px) "Noto Sans JP",sans-serif;color:#444;padding:0;white-space:nowrap;touch-action:manipulation}
 .kp button:active{transform:translateY(2px);box-shadow:0 1px 0 #d6d6d6}
-.kp .sm{font-size:16px}
-.kp .del{color:var(--accentText);font-size:16px}
-.kp .ok{grid-column:5;grid-row:3/span 2;height:auto;background:var(--pale);color:var(--accentText);box-shadow:0 3px 0 var(--paleEdge);font-size:16px}
+.kp .sm{font-size:var(--kfs,16px)}
+.kp .del{color:var(--accentText);font-size:var(--kfs,16px)}
+.kp .ok{grid-column:5;grid-row:3/span 2;height:auto;background:var(--pale);color:var(--accentText);box-shadow:0 3px 0 var(--paleEdge);font-size:var(--kfs,16px)}
 .kp .ok:active{box-shadow:0 1px 0 var(--paleEdge)}
 .kp .w2{grid-column:span 2}
+/* 記録ページは画面いっぱいに使う：キャラクターが画面に収まるところまで、電卓のキーを下にのばす */
+#v-add{display:flex;flex-direction:column;min-height:100%;padding-bottom:12px}
+#v-add>*{flex:none}
+#v-add .kp{flex:1 1 auto;max-height:344px}
+#v-add .buddy{margin-top:10px;min-height:0}
 .rcpend{margin-top:8px}
 /* 種別の一覧 */
 .tpick{max-width:380px;padding:16px 14px 14px;text-align:left}
