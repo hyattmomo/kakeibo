@@ -339,7 +339,7 @@ nav .nfab:focus-visible .fab{outline:3px solid var(--h);outline-offset:3px}
 #app{position:relative}
 .xerr{position:absolute;left:0;right:0;top:calc(var(--hdH,72px) + 10px);z-index:20;width:min(528px,calc(100% - 32px));margin:0 auto;display:flex;align-items:center;justify-content:center;gap:8px;background:#e5484d;border-radius:12px;padding:11px 14px;font-size:15px;font-weight:700;color:#fff;box-shadow:0 4px 12px rgba(229,72,77,.35);opacity:0;pointer-events:none}
 .xerr i{flex:none;width:20px;height:20px;border-radius:50%;background:#fff;color:#e5484d;display:grid;place-items:center;font-style:normal;font-size:14px;font-weight:700;line-height:1}
-.drow{display:flex;gap:7px;position:relative}
+.drow{display:flex;gap:7px;position:relative;margin-top:10px}
 .drow.busy .pic{opacity:.4;pointer-events:none}
 .pic{flex:none;width:44px;height:44px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);display:grid;place-items:center;cursor:pointer}
 .pic svg{width:22px;height:22px;fill:none;stroke:var(--accentText);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
@@ -360,7 +360,7 @@ nav .nfab:focus-visible .fab{outline:3px solid var(--h);outline-offset:3px}
 .cyl{position:absolute;left:0;right:0;top:50%;height:22px;margin-top:-11px;transform-style:preserve-3d;will-change:transform}
 .it{position:absolute;left:0;right:0;top:0;height:22px;line-height:22px;text-align:center;font-size:14px;color:var(--mute);background:#fff;white-space:nowrap;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden}
 .it.on{color:var(--ink)}
-.lcd{display:flex;gap:4px;background:#d3dbc8;border:2px solid #b4bea7;border-radius:10px;padding:10px 10px 11px;color:#243024;margin-top:10px}
+.lcd{display:flex;gap:4px;background:#d3dbc8;border:2px solid #b4bea7;border-radius:10px;padding:10px 10px 11px;color:#243024}
 .ann{display:flex;flex-direction:column;gap:3px;font:700 13px/1 "Noto Sans JP",sans-serif;opacity:.85;min-width:12px}
 .digs{flex:1;min-width:0;display:flex;justify-content:flex-end;overflow:hidden;font-family:"Seg7",ui-monospace,monospace;font-weight:700;font-size:44px;line-height:1}
 .lrow{display:inline-flex;align-items:stretch}
@@ -459,6 +459,7 @@ nav .nfab:focus-visible .fab{outline:3px solid var(--h);outline-offset:3px}
   <div class="xerr" id="xerr" role="alert"><i aria-hidden="true">!</i><span id="xerrT"></span></div>
   <main id="main">
     <section class="pane" id="v-add">
+      <div class="lcd" id="lcd"><span class="ann" aria-hidden="true"><span>¥</span><span id="opi"></span></span><div class="digs" id="digs" aria-hidden="true"></div><span class="vh" id="lcdText" aria-live="polite"></span></div>
       <div class="drow" id="ocr">
         <label class="ib dt"><small>日付</small><input class="mi" type="date" id="date"></label>
         <label class="pic" for="ocrCam" aria-label="レシートを撮る"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></label>
@@ -472,7 +473,6 @@ nav .nfab:focus-visible .fab{outline:3px solid var(--h);outline-offset:3px}
         <label class="ib"><small>メモ</small><input class="mi" id="memo" maxlength="60" placeholder="入力"></label>
         <div class="ib wheel"><div class="drum" id="drum" role="button" tabindex="0" aria-haspopup="dialog" aria-label="種別（上下に回して選ぶ・タップで一覧）"><div class="cyl" id="cyl"></div></div><span class="band" aria-hidden="true"></span></div>
       </div>
-      <div class="lcd" id="lcd"><span class="ann" aria-hidden="true"><span>¥</span><span id="opi"></span></span><div class="digs" id="digs" aria-hidden="true"></div><span class="vh" id="lcdText" aria-live="polite"></span></div>
       <div class="kp" id="kp" role="group" aria-label="電卓">
         <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button><button type="button" data-k="÷" aria-label="わる">÷</button><button type="button" data-k="AC" class="sm" aria-label="全部消す">AC</button>
         <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button><button type="button" data-k="×" aria-label="かける">×</button><button type="button" data-k="Del" class="del" aria-label="1文字消す">Del</button>
