@@ -8,6 +8,20 @@ const { firebaseConfig, MEMBERS } = CONFIG;
 const APP_NAME = '桃nuts+';
 // バージョン履歴（新しい順）。更新したらいちばん上に足す
 const VERSIONS = [
+  ['2.0.1', '2026/12/19', [
+    '記録したときのお祝いの文字を、太いゴシック体でポンと弾む動きに',
+    'お祝いの言葉が記録するたびに変わるように（たまにレアな言葉も）',
+  ]],
+  ['1.15.0', '2026/12/19', [
+    '文字をゴシック体に',
+    'ヘッダーをすっきり（プレミアムプランはアプリ名の上、月の矢印は小さな丸）。合計はヘッダーから集計へ',
+    '記録ページを電卓風に（日付・カメラ・アルバム、メモ・種別、液晶、キーボード）',
+    '種別はドラムを回して選ぶように（タップすると一覧からも選べる）',
+    '支払った人は、このスマホを使う人で自動で決まるように',
+    '金額がないまま記録すると、上に赤いエラーが出るように',
+    '記録すると、キャラクターがお祝いしてくれるように',
+    '設定に「テーマの色」（ピンク・ターコイズ・オレンジ・ブラック・ホワイト・ベージュ）',
+  ]],
   ['1.14.1', '2026/12/05', ['文字を長押ししても、選択やコピーが出ないように（入力欄はそのまま）']],
   ['1.14.0', '2026/12/05', ['記録の削除を、ポップアップで確認するように', '収支に「貯まった額の合計」（期間をえらんで合計・月ごとのグラフと累計）']],
   ['1.13.1', '2026/12/04', ['読み取りに失敗したとき、原因（番号つき）が分かるように', '横にして縦に戻したときの画面の縮みをさらに対策']],
@@ -87,7 +101,7 @@ let cur = today().slice(0, 7), entries = [], budgets = { ...DEFAULT_BUDGETS };
 let unsubs = [], entUnsub = null, started = false, initialLoad = true;
 let filter = 'all';
 let toastTimer = null, toastFn = null;
-const sel = { cat: ls.get('kb-cat') || '食費' };
+const sel = { cat: '食費' }; // 記録ページを開いたときは、いつも「食費」から
 if (!CATS.includes(sel.cat)) sel.cat = CATS.includes('食費') ? '食費' : CATS[0];
 
 function screen(id) { ['boot', 'message', 'login', 'pick', 'app'].forEach((s) => { $('#' + s).hidden = s !== id; }); }
@@ -216,16 +230,11 @@ const sumOf = (xs) => xs.reduce((s, x) => s + x.amt, 0);
 
 function renderHeader() {
   $('#mlab').textContent = mLabel(cur);
-  const T = sumOf(monthEntries(cur)), days = daysOf(cur);
-  $('#tot').innerHTML = esc(yen(T)) + '<i class="bl"></i>'; $('#tot').classList.toggle('long', yen(T).length > 8);
-  alignPrem();
-  $('#split').textContent = T && days ? '1日平均 ' + yen(T / days) + '　1週平均 ' + yen(T / weeksOf(days)) : 'この月の支出はまだありません';
 }
 
 function renderAdd() {
   if (typeof dateDefault === 'string' && dateDefault !== today() && $('#date').value === dateDefault) { $('#date').value = today(); dateDefault = today(); }
-  document.querySelectorAll('#pay2 .pay').forEach((b) => { b.querySelector('span').textContent = nameOf(b.dataset.pay) + ' 支払い'; });
-  $('#cats').innerHTML = CATS.map((c) => '<button type="button" class="chip" data-cat="' + esc(c) + '" aria-pressed="' + (c === sel.cat) + '">' + esc(c) + '</button>').join('');
+  if (drumReady && !drumDrag && !drumAnim && CATS[drumIdx(drumPos)] !== sel.cat) drumJump(sel.cat);
 }
 
 function fixedSource() {
@@ -405,6 +414,7 @@ function renderSum() {
   if (sumView === 'trend') { renderTrend(); if (!$('#v-sum').hidden && (stats.key !== statsKey() || Date.now() - stats.at > 5 * 60 * 1000)) loadStats(); return; }
   const m = monthEntries(cur), T = sumOf(m), days = daysOf(cur);
   const rent = RENT ? sumOf(m.filter((x) => x.cat === RENT)) : 0;
+  $('#sumTot').textContent = yen(T);
   if (T && days) {
     const last = cur === today().slice(0, 7) ? Number(today().slice(8, 10)) : days;
     $('#avg').innerHTML = '<div><small>1日平均</small><b class="r">' + yen(T / days) + '</b></div><div><small>1週平均</small><b class="r">' + yen(T / weeksOf(days)) + '</b></div>';
@@ -431,6 +441,7 @@ function renderSum() {
 function renderSet() {
   renderBudgets(false); renderRent(false); renderDepForm(false);
   $('#meSeg').innerHTML = ['h', 'n'].map((k) => '<button type="button" data-me="' + k + '" aria-pressed="' + (k === me) + '"><span class="av sm r ' + k + '">' + esc(ini(k)) + '</span>' + esc(nameOf(k)) + '</button>').join('');
+  renderThemes();
   $('#acct').textContent = user && user.email ? user.email + ' でログイン中' : '';
   $('#expMonth').textContent = mLabel(cur) + 'の分';
 }
@@ -636,15 +647,12 @@ $('#depf').addEventListener('submit', (e) => {
 });
 
 // ---------- プレミアムプラン（飾り）とバージョン履歴 ----------
-// マークの下を、合計金額の数字の下（ベースライン）にそろえる。フォントが変わっても合うように実際の位置を測る
-function alignPrem() {
-  const t = $('#tot'), m = t.querySelector('.bl'), p = $('#prem');
-  if (!m || !p) return;
-  const off = t.getBoundingClientRect().bottom - m.getBoundingClientRect().bottom;
-  p.style.transform = off > 0 ? 'translateY(' + (-off).toFixed(1) + 'px)' : '';
+// エラーの帯をヘッダーのすぐ下に出すため、ヘッダーの高さを測っておく
+function setHdH() {
+  const h = document.querySelector('#app header');
+  if (h && h.offsetHeight) document.documentElement.style.setProperty('--hdH', h.offsetHeight + 'px');
 }
-window.addEventListener('resize', alignPrem);
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(alignPrem);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { setHdH(); lcdFit(); });
 // プレミアムプランのポップアップ（×か外側で閉じる）。退会は…検討しておきます
 function renderPrem(step) {
   const b = $('#pBody');
@@ -674,7 +682,7 @@ function fitViewport() {
   const r = document.documentElement;
   r.style.setProperty('--app-w', window.innerWidth + 'px');
   r.style.setProperty('--app-h', window.innerHeight + 'px');
-  moveNavInd(false); alignPrem();
+  moveNavInd(false); setHdH(); lcdFit();
 }
 let fitTimers = [];
 const vpMeta = document.querySelector('meta[name=viewport]'), VP = vpMeta ? vpMeta.getAttribute('content') : '';
@@ -779,7 +787,7 @@ const TAP_MOTIONS = ['hop', 'happy', 'spin', 'nod'];
 const AWAY_MS = 60 * 1000; // これ以上ほかのアプリに行っていたら「開き直した」とみなす
 let picked = {}, shownKey = '', buddyShown = false, hiddenAt = 0;
 const character = new Character($('#figure'), { onTap: () => character.play(TAP_MOTIONS[Math.floor(Math.random() * TAP_MOTIONS.length)]) });
-if (typeof CONFIG.CHARACTER_IMAGE === 'string' && CONFIG.CHARACTER_IMAGE.trim()) $('#charaImg').src = CONFIG.CHARACTER_IMAGE.trim();
+if (typeof CONFIG.CHARACTER_IMAGE === 'string' && CONFIG.CHARACTER_IMAGE.trim()) { $('#charaImg').src = CONFIG.CHARACTER_IMAGE.trim(); $('#celImg').src = CONFIG.CHARACTER_IMAGE.trim(); }
 function showAdvice(a, motion) {
   const b = $('#bubble'); b.classList.remove('warn', 'good'); if (a.mood !== 'info') b.classList.add(a.mood);
   $('#bubbleText').textContent = a.text;
@@ -847,6 +855,7 @@ window.addEventListener('popstate', () => {
   if (!$('#rview').hidden) { $('#rview').hidden = true; return; }
   // 確認のポップアップは自分では履歴を積まないので、「戻る」で消えた下の画面の分を積み直す
   if (!$('#cbk').hidden) { closeConfirm(false); try { history.pushState({ kbSheet: 1 }, ''); } catch (_) { /* なにもしない */ } return; }
+  if (!$('#tbk').hidden) { closeTypes(true); return; }
   if (!$('#pbk').hidden) { closePrem(true); return; }
   if (!$('#mbk').hidden) { closePicker(true); return; }
   if (!$('#ebk').hidden) closeEdit(true);
@@ -857,6 +866,7 @@ function show(v) {
   ['add', 'list', 'sum', 'bank', 'set'].forEach((k) => { $('#v-' + k).hidden = k !== v; });
   if (v === 'sum' && me) renderSum();
   if (v === 'bank' && me) renderBank();
+  if (v === 'add') requestAnimationFrame(() => { setHdH(); lcdFit(); if (drumReady) drumPaint(); });
   document.querySelectorAll('nav button').forEach((b) => { if (b.dataset.v === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   $('#main').scrollTop = 0;
   moveNavInd(true);
@@ -964,13 +974,264 @@ function writeError(err) {
   toast(err && err.code === 'permission-denied' ? '保存する権限がありません（ルールを確認）' : '保存できませんでした。もう一度どうぞ');
 }
 
-const amt = $('#amt');
-const setAmt = (v) => { amt.value = v ? Number(v).toLocaleString('ja-JP') : ''; };
-amt.addEventListener('input', () => {
-  const d = amt.value.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\D/g, '').replace(/^0+/, '').slice(0, 9);
-  setAmt(d);
+// ---------- 記録（電卓） ----------
+// 液晶は電卓のような7セグメントの数字。うしろに消えている「8」をうっすら出す（1けたずつ同じ枠に重ねるのでずれない）
+const LCD_POS = 6, CALC_MAX = 9999999;
+let calc = { cur: '0', acc: null, op: null, fresh: false };
+function lcdHtml(v) {
+  const s = String(Math.round(v)), n = Math.max(LCD_POS, s.length);
+  let h = '';
+  for (let k = n - 1; k >= 0; k--) {
+    const ch = k < s.length ? s[s.length - 1 - k] : '';
+    h += '<span class="d"><i>8</i><b>' + ch + '</b></span>';
+    if (k > 0 && k % 3 === 0) h += '<span class="c"><i></i>' + (k < s.length ? '<b></b>' : '') + '</span>';
+  }
+  return '<span class="lrow">' + h + '</span>';
+}
+function lcdFit() {
+  const el = $('#digs'), row = el && el.firstChild;
+  if (!row) return;
+  el.style.fontSize = '56px';
+  const r = row.getBoundingClientRect().width, a = el.clientWidth;
+  if (r > 0 && a > 0) el.style.fontSize = Math.max(24, Math.min(56, Math.floor(56 * a / r))) + 'px';
+}
+function lcdShow(n) {
+  $('#digs').innerHTML = lcdHtml(n); lcdFit();
+  $('#opi').textContent = calc.op || '';
+  $('#lcdText').textContent = '金額 ' + yen(n) + (calc.op ? '（' + calc.op + ' の途中）' : '');
+}
+const calcOp = (a, b, o) => {
+  const r = o === '+' ? a + b : o === '−' ? a - b : o === '×' ? a * b : (b ? a / b : a);
+  return Math.min(CALC_MAX, Math.max(0, Math.round(r)));
+};
+// 計算の途中なら答えを出して、液晶の金額を返す
+function calcSettle() {
+  let v = +calc.cur;
+  if (calc.op) v = calc.fresh ? calc.acc : calcOp(calc.acc, +calc.cur, calc.op);
+  calc = { cur: String(v), acc: null, op: null, fresh: true };
+  lcdShow(v); return v;
+}
+function calcSet(v) {
+  v = Math.min(CALC_MAX, Math.max(0, Math.round(Number(v) || 0)));
+  calc = { cur: String(v), acc: null, op: null, fresh: v > 0 };
+  lcdShow(v);
+}
+function calcKey(k) {
+  if (/^\d+$/.test(k)) {
+    if (calc.fresh) { calc.cur = '0'; calc.fresh = false; }
+    if (calc.cur.length >= 7) return;
+    calc.cur = calc.cur === '0' ? (k === '00' ? '0' : k) : (calc.cur + k).slice(0, 7);
+    lcdShow(+calc.cur); return;
+  }
+  if (k === 'AC') { calcSet(0); return; }
+  if (k === 'Del') {
+    if (calc.op && calc.fresh) return;
+    calc.fresh = false; calc.cur = calc.cur.slice(0, -1) || '0'; lcdShow(+calc.cur); return;
+  }
+  if (k === 'REC') { record(); return; }
+  if (calc.acc === null) calc.acc = +calc.cur; else if (!calc.fresh) calc.acc = calcOp(calc.acc, +calc.cur, calc.op);
+  calc.op = k; calc.fresh = true; lcdShow(calc.acc);
+}
+$('#kp').addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b) calcKey(b.dataset.k); });
+// パソコンのキーボードでも打てるように（入力欄にいるときと、ほかの画面が開いているときは何もしない）
+document.addEventListener('keydown', (e) => {
+  if ($('#v-add').hidden || $('#app').hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!$('#tbk').hidden || !$('#ebk').hidden || !$('#mbk').hidden || !$('#pbk').hidden || !$('#cbk').hidden || !$('#rview').hidden) return;
+  if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return;
+  const map = { '+': '+', '-': '−', '*': '×', '/': '÷', Backspace: 'Del', Delete: 'AC', Enter: 'REC' };
+  const k = /^\d$/.test(e.key) ? e.key : map[e.key];
+  if (!k || (k === 'REC' && e.target.closest && e.target.closest('button,[role=button]'))) return;
+  e.preventDefault(); calcKey(k);
 });
-$('#cats').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (!b) return; sel.cat = b.dataset.cat; renderAdd(); });
+
+// 上に出るエラー（赤い帯）。閉じるボタンはなく、少したつとふわっと消える
+let xerrAnim = null, xerrTimer = 0;
+function flashErr(t) {
+  const el = $('#xerr'); $('#xerrT').textContent = t;
+  if (xerrAnim) xerrAnim.cancel();
+  clearTimeout(xerrTimer);
+  if (!el.animate) { el.style.opacity = '1'; xerrTimer = setTimeout(() => { el.style.opacity = '0'; }, 2400); return; }
+  const move = calmMotion() ? ['none', 'none'] : ['translateY(-6px)', 'none'];
+  xerrAnim = el.animate([{ opacity: 0, transform: move[0] }, { opacity: 1, transform: move[1], offset: 0.07 }, { opacity: 1, transform: 'none', offset: 0.75 }, { opacity: 0, transform: 'none' }], { duration: 2800, easing: 'ease-out', fill: 'forwards' });
+}
+
+// ---------- 種別のドラム（上下に回して選ぶ。タップで一覧） ----------
+const DN = CATS.length, DSTEP = 360 / DN, DIH = 22, DR = DIH / 2 / Math.tan(DSTEP / 2 * Math.PI / 180), DPX = DR * DSTEP * Math.PI / 180, DTAU = 325;
+var drumReady = false, drumPos = Math.max(0, CATS.indexOf(sel.cat)), drumShown = -1, drumRaf = 0, drumAnim = 0, drumDrag = null, drumWheelT = 0, drumTapped = false;
+function drumIdx(p) { return ((Math.round(p) % DN) + DN) % DN; }
+$('#cyl').innerHTML = CATS.map((c, i) => '<div class="it" role="option" aria-selected="false" style="transform:rotateX(' + (-i * DSTEP) + 'deg) translateZ(' + DR.toFixed(2) + 'px)">' + esc(c) + '</div>').join('');
+const drumItems = [...$('#cyl').children];
+let shadeC = [246, 201, 210];
+function readShade() {
+  const h = getComputedStyle(document.documentElement).getPropertyValue('--shade').trim().replace('#', '');
+  if (/^[0-9a-f]{6}$/i.test(h)) shadeC = [0, 2, 4].map((i) => parseInt(h.substr(i, 2), 16));
+}
+function drumPaint() {
+  drumRaf = 0;
+  $('#cyl').style.transform = 'translateZ(' + (-DR).toFixed(2) + 'px) rotateX(' + (drumPos * DSTEP).toFixed(3) + 'deg)';
+  for (let i = 0; i < DN; i++) {
+    let a = ((drumPos - i) * DSTEP) % 360; if (a > 180) a -= 360; if (a < -180) a += 360;
+    const t = 1 - Math.max(0, Math.cos(a * Math.PI / 180)); // 正面から離れるほど少し色をつけて、筒の丸みを出す
+    drumItems[i].style.background = 'rgb(' + shadeC.map((c) => Math.round(255 - (255 - c) * t)).join(',') + ')';
+  }
+  const k = drumIdx(drumPos);
+  if (k !== drumShown) {
+    if (drumShown >= 0) { drumItems[drumShown].classList.remove('on'); drumItems[drumShown].setAttribute('aria-selected', 'false'); }
+    drumItems[k].classList.add('on'); drumItems[k].setAttribute('aria-selected', 'true'); drumShown = k;
+    sel.cat = CATS[k];
+    $('#drum').setAttribute('aria-label', '種別：' + CATS[k] + '（上下に回して選ぶ・タップで一覧）');
+  }
+}
+const drumReq = () => { if (!drumRaf) drumRaf = requestAnimationFrame(drumPaint); };
+function drumStop() { if (drumAnim) cancelAnimationFrame(drumAnim); drumAnim = 0; }
+// 指をはなしたあと、だんだん遅くなって1つの種別にぴったり止まる
+function drumGlide(target) {
+  drumStop();
+  if (calmMotion()) { drumPos = target; drumPaint(); return; }
+  const from = drumPos, amp = target - from, t0 = performance.now();
+  const f = (now) => {
+    const r = Math.exp(-(now - t0) / DTAU); drumPos = target - amp * r;
+    if (Math.abs(amp * r) < 0.002) { drumPos = target; drumPaint(); drumAnim = 0; return; }
+    drumPaint(); drumAnim = requestAnimationFrame(f);
+  };
+  drumAnim = requestAnimationFrame(f);
+}
+const drumNear = (cat) => { const i = CATS.indexOf(cat), r = Math.round(drumPos); return i < 0 ? r : r + ((i - drumIdx(r)) % DN + DN + DN / 2) % DN - DN / 2; };
+function drumJump(cat) { drumStop(); drumPos = drumNear(cat); drumPaint(); }
+function drumSpinTo(cat) { if (CATS.includes(cat)) drumGlide(drumNear(cat)); }
+const drum = $('#drum');
+drum.addEventListener('pointerdown', (e) => {
+  drumStop(); clearTimeout(drumWheelT); drumTapped = false;
+  drumDrag = { id: e.pointerId, y: e.clientY, p: drumPos, moved: false, h: [[e.timeStamp, drumPos]] };
+  try { drum.setPointerCapture(e.pointerId); } catch (_) { /* なにもしない */ }
+});
+drum.addEventListener('pointermove', (e) => {
+  const d = drumDrag; if (!d || e.pointerId !== d.id) return;
+  const dy = e.clientY - d.y; if (Math.abs(dy) > 4) d.moved = true; if (!d.moved) return;
+  drumPos = d.p - dy / DPX; d.h.push([e.timeStamp, drumPos]);
+  while (d.h.length > 2 && e.timeStamp - d.h[0][0] > 100) d.h.shift();
+  drumReq();
+});
+function drumEnd(e) {
+  const d = drumDrag; if (!d || e.pointerId !== d.id) return; drumDrag = null;
+  if (!d.moved) { drumGlide(Math.round(drumPos)); drumTapped = e.type === 'pointerup'; return; }
+  const a = d.h[0], b = d.h[d.h.length - 1], dt = b[0] - a[0], v = dt > 8 ? (b[1] - a[1]) / dt : 0;
+  drumGlide(Math.round(drumPos + Math.max(-12, Math.min(12, v * DTAU))));
+}
+drum.addEventListener('pointerup', drumEnd);
+drum.addEventListener('pointercancel', drumEnd);
+// 1回タップしたら一覧を出す（指をはなした瞬間ではなく、タップが確定してから開く。すぐ閉じないように）
+drum.addEventListener('click', () => { if (drumTapped) { drumTapped = false; openTypes(); } });
+drum.addEventListener('touchmove', (e) => { e.preventDefault(); }, { passive: false }); // ドラムの上では画面をスクロールしない
+drum.addEventListener('wheel', (e) => {
+  e.preventDefault(); drumStop();
+  drumPos += (e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY) / 100; drumReq();
+  clearTimeout(drumWheelT); drumWheelT = setTimeout(() => drumGlide(Math.round(drumPos)), 130);
+}, { passive: false });
+drum.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); drumGlide(Math.round(drumPos) + (e.key === 'ArrowDown' ? 1 : -1)); }
+  else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTypes(); }
+});
+
+// 種別の一覧（ポップアップ）
+let typesOpenedAt = 0;
+const typesTooSoon = () => performance.now() - typesOpenedAt < 350;
+function openTypes() {
+  $('#tChips').innerHTML = CATS.map((c) => '<button type="button" class="chip" data-tc="' + esc(c) + '" aria-pressed="' + (c === sel.cat) + '">' + esc(c) + '</button>').join('');
+  typesOpenedAt = performance.now();
+  $('#tbk').hidden = false; $('#tmodal').focus({ preventScroll: true });
+  if ($('#tmodal').animate && !calmMotion()) {
+    $('#tbk').animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: 'ease-out' });
+    $('#tmodal').animate([{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+  try { history.pushState({ kbSheet: 1 }, ''); } catch (_) { /* 戻るで閉じられないだけ */ }
+}
+function closeTypes(fromBack) {
+  if ($('#tbk').hidden) return;
+  $('#tbk').hidden = true; drum.focus({ preventScroll: true });
+  if (!fromBack) popOwnState();
+}
+$('#tChips').addEventListener('click', (e) => {
+  if (typesTooSoon()) return;
+  const b = e.target.closest('[data-tc]'); if (!b) return;
+  $('#tChips').querySelectorAll('[data-tc]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  const c = b.dataset.tc;
+  setTimeout(() => { closeTypes(); drumSpinTo(c); }, 120);
+});
+$('#tClose').addEventListener('click', () => { if (!typesTooSoon()) closeTypes(); });
+$('#tbk').addEventListener('click', (e) => { if (e.target === e.currentTarget && !typesTooSoon()) closeTypes(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#tbk').hidden) closeTypes(); });
+
+// 記録したときのお祝い（いつものキャラクターが出てくる）
+let celTimer = 0, celRays = null, celOut = null;
+// お祝いの言葉。記録するたびにランダム。「ぽぴん！」はレア（2%）。直前と同じ言葉は出さない
+const CEL_WORDS = ['記録したよ！', '記録完了！', 'Nice Cash', 'あっぱれ！', 'Excellent！', 'Congratulations！', 'なちかちのかちかち', 'GGWP'];
+const CEL_RARE = 'ぽぴん！', CEL_RARE_RATE = 0.02;
+let celLast = '';
+function celWord(cat, v) {
+  if (celLast !== CEL_RARE && Math.random() < CEL_RARE_RATE) return (celLast = CEL_RARE);
+  const pool = CEL_WORDS.slice();
+  if (cat === '食費') pool.push('今日は何食べよう！');
+  if (v >= 3000) pool.push('ちょっと使いすぎか！');
+  const c = pool.filter((w) => w !== celLast);
+  return (celLast = c[Math.floor(Math.random() * c.length)]);
+}
+// 長い言葉は、画面の幅に収まるまで文字を小さくする
+function celFit() {
+  const h = $('#celH'), cel = $('#cel');
+  const max = cel.clientWidth - (parseFloat(getComputedStyle(cel).paddingLeft) || 0) - (parseFloat(getComputedStyle(cel).paddingRight) || 0);
+  let s = 38; h.style.fontSize = s + 'px';
+  while (h.scrollWidth > max && s > 22) { s--; h.style.fontSize = s + 'px'; }
+}
+function celebrate(cat, v, memo) {
+  const cel = $('#cel');
+  const word = celWord(cat, v);
+  $('#celH').textContent = word;
+  $('#celSum').textContent = cat + '　' + yen(v) + (memo ? '（' + memo + '）' : '');
+  if (celOut) { celOut.cancel(); celOut = null; }
+  cel.hidden = false;
+  celFit();
+  if (document.fonts && document.fonts.load) document.fonts.load('900 38px "Noto Sans JP"', word).then(() => { if (!cel.hidden && $('#celH').textContent === word) celFit(); }).catch(() => {});
+  clearTimeout(celTimer); celTimer = setTimeout(closeCel, 2200);
+  if (!cel.animate || calmMotion()) return;
+  cel.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+  if (celRays) celRays.cancel();
+  celRays = $('#rays').animate([{ transform: 'translate(-50%,-50%) rotate(0deg)' }, { transform: 'translate(-50%,-50%) rotate(360deg)' }], { duration: 14000, iterations: Infinity });
+  const img = $('#celImg');
+  img.animate([{ transform: 'translateY(60px) scale(.3)', opacity: 0 }, { transform: 'translateY(-14px) scale(1.12)', opacity: 1, offset: 0.55 }, { transform: 'translateY(2px) scale(.96)', offset: 0.78 }, { transform: 'none' }], { duration: 640, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  img.animate([{ transform: 'none' }, { transform: 'translateY(-10px) rotate(-5deg)' }, { transform: 'none' }, { transform: 'translateY(-10px) rotate(5deg)' }, { transform: 'none' }], { duration: 900, delay: 640, easing: 'ease-in-out' });
+  $('#celH').animate([{ transform: 'scale(.3)', opacity: 0 }, { transform: 'scale(1.18)', opacity: 1, offset: 0.5 }, { transform: 'scale(.94)', offset: 0.72 }, { transform: 'scale(1.03)', offset: 0.86 }, { transform: 'none', opacity: 1 }], { duration: 520, delay: 200, easing: 'ease-out', fill: 'backwards' });
+  $('#celSum').animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: 420, fill: 'backwards' });
+  document.querySelectorAll('#cel .spk').forEach((s, i) => s.animate([{ transform: 'scale(0) rotate(0deg)', opacity: 0 }, { transform: 'scale(1.25) rotate(45deg)', opacity: 1, offset: 0.45 }, { transform: 'scale(0) rotate(90deg)', opacity: 0 }], { duration: 900, delay: 260 + i * 110, iterations: 2, easing: 'ease-out' }));
+}
+function closeCel() {
+  clearTimeout(celTimer);
+  const cel = $('#cel'); if (cel.hidden) return;
+  const done = () => { cel.hidden = true; if (celRays) { celRays.cancel(); celRays = null; } };
+  if (!cel.animate || calmMotion()) { done(); return; }
+  if (celOut) return;
+  celOut = cel.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease-in', fill: 'forwards' });
+  celOut.onfinish = () => { const a = celOut; celOut = null; done(); if (a) a.cancel(); };
+}
+$('#cel').addEventListener('click', closeCel);
+
+// テーマの色（設定）。このスマホだけに保存（theme.js）
+function renderThemes() {
+  const T = window.KB_THEME, box = $('#themes');
+  if (!T) { box.innerHTML = '<p class="fine">テーマを読み込めませんでした。</p>'; return; }
+  box.innerHTML = T.list.map(([id, name]) => {
+    const v = T.themes[id];
+    return '<button type="button" data-th="' + id + '" aria-pressed="' + (id === T.current) + '"><span class="tchk" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="tdot" aria-hidden="true" style="background:' + v.head + '"><i style="background:' + v.pale + '"></i></span>' + esc(name) + '</button>';
+  }).join('');
+}
+$('#themes').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-th]'), T = window.KB_THEME;
+  if (!b || !T || b.dataset.th === T.current) return;
+  T.set(b.dataset.th); readShade(); drumPaint(); renderThemes(); setHdH();
+  const nm = (T.list.find((x) => x[0] === b.dataset.th) || [])[1] || '';
+  toast('テーマを「' + nm + '」にしました');
+});
+readShade(); drumPaint(); calcSet(0); drumReady = true;
 $('#date').value = today(); var dateDefault = today(); // 日がかわったら、さわっていない日付欄を今日に戻すため
 
 $('#list').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) openEdit(b.dataset.id, b); });
@@ -1102,32 +1363,29 @@ $('#eDel').addEventListener('click', async () => {
   }] : null);
 });
 
-let pendingPay = null; // どちらの「支払い」ボタンで記録したか
-$('#pay2').addEventListener('click', (e) => { const b = e.target.closest('[data-pay]'); if (b) pendingPay = b.dataset.pay; });
-$('#f').addEventListener('submit', (e) => {
-  e.preventDefault();
+// 「記録」を押したとき。支払った人は、このスマホを使う人（ログインしているアカウント）
+function record() {
   if (!db || !me) return;
-  const sb = e.submitter && e.submitter.dataset ? e.submitter.dataset.pay : null;
-  const payer = sb === 'h' || sb === 'n' ? sb : pendingPay || me;
-  pendingPay = null;
-  const v = parseInt(amt.value.replace(/\D/g, ''), 10);
-  if (!v) { toast('金額を入れてください'); amt.focus(); return; }
+  const v = calcSettle();
+  if (!v) { flashErr('金額を入れてください'); return; }
+  if (!CATS.includes(sel.cat)) { flashErr('種別を選択してください'); return; }
+  const payer = me;
   const date = /^\d{4}-\d{2}-\d{2}$/.test($('#date').value) ? $('#date').value : today();
   const base = { date, month: date.slice(0, 7), cat: sel.cat, amt: v, payer, memo: $('#memo').value.trim().slice(0, 60) };
   const ref = F.doc(F.collection(db, 'entries')), rc = pendingRc, id = rcId(ref);
   F.setDoc(ref, { ...base, by: me, ts: Date.now(), ...(rc ? { rc: true } : {}) }).catch(writeError);
   if (rc) saveReceipt(id, rc, base.month);
   pendingRc = null; renderRcPend();
-  amt.value = ''; $('#memo').value = ''; $('#date').value = today(); dateDefault = today();
+  calcSet(0); $('#memo').value = ''; // 種別と日付はそのまま（続けて記録しやすいように）
+  celebrate(base.cat, v, base.memo);
   toast(nameOf(payer) + ' 支払いで ' + yen(v) + ' を記録しました' + (rc ? '（写真つき）' : ''), ['取り消す', () => {
     F.deleteDoc(ref).catch(writeError);
     if (rc) { F.deleteDoc(F.doc(db, 'receipts', id)).catch(() => {}); delete rcCache[id]; }
     toast('取り消しました');
   }]);
-  ls.set('kb-cat', sel.cat);
   if (base.month !== cur) { cur = base.month; sub(); }
   render();
-});
+}
 
 $('#fixedBox').addEventListener('click', (e) => {
   if (!e.target.closest('#copyFixed') || !db) return;
@@ -1245,11 +1503,11 @@ async function readReceipt(file) {
     }
     const r = parseReceipt(res.response.text());
     if (!r.total) { toast('合計金額を読み取れませんでした。もう一度撮るか、手で入力してください', null, 5000); return; }
-    setAmt(r.total);
+    calcSet(r.total);
     if (r.date) $('#date').value = r.date;
-    if (r.category) { sel.cat = r.category; renderAdd(); }
+    if (r.category && CATS.includes(r.category)) drumSpinTo(r.category);
     if (r.store && !$('#memo').value.trim()) $('#memo').value = r.store;
-    toast('読み取りました。内容を確かめて、支払った人のボタンを押してください', null, 5000);
+    toast('読み取りました。内容を確かめて「記録」を押してください', null, 5000);
   } catch (err) {
     console.error(err);
     const text = String((err && err.message) || '') + ' ' + String((err && err.code) || '');

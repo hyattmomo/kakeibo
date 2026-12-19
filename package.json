@@ -1,8 +1,8 @@
 {
   "name": "kakeibo",
-  "version": "1.4.1",
+  "version": "2.0.1",
   "private": true,
-  "description": "桃nuts +（Android は Capacitor アプリ、iPhone は GitHub Pages のホーム画面アプリ）",
+  "description": "桃nuts+（Android は Capacitor アプリ、iPhone は GitHub Pages のホーム画面アプリ）",
   "scripts": {
     "android:add": "cap add android",
     "android:sync": "cap sync android",
